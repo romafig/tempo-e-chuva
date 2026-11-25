@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "radar",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "require('http').createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');r.end(require('fs').readFileSync('tempo-e-chuva.html'))}).listen(5173)"],
+      "port": 5173
+    },
+    {
+      "name": "radar-inmet",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "require('http').createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');r.end(require('fs').readFileSync('tempo-e-chuva.html'))}).listen(5174)"],
+      "port": 5174
+    },
+    {
+      "name": "radar-leve",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "const fs=require('fs'),p=require('path');require('http').createServer((q,r)=>{let u=decodeURIComponent(q.url.split('?')[0]);if(u==='/')u='/tempo-e-chuva-leve.html';const f=p.join(process.cwd(),p.normalize(u));if(!f.startsWith(process.cwd())||!fs.existsSync(f)){r.statusCode=404;return r.end();}r.setHeader('content-type',f.endsWith('.html')?'text/html; charset=utf-8':'application/json');fs.createReadStream(f).pipe(r)}).listen(5175)"],
+      "port": 5175
+    },
+    {
+      "name": "radar-site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server/servidor.js", "--coletor", "--min", "1"],
+      "port": 8080
+    }
+  ]
+}

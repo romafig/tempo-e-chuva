@@ -1,0 +1,11 @@
+{
+  "name": "Tempo e Chuva",
+  "short_name": "Tempo e Chuva",
+  "description": "Avisos de chuva do INMET no mapa, por cidade e bairro.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [{ "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

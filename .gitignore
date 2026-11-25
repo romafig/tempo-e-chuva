@@ -1,0 +1,26 @@
+# Dados gerados pelo coletor (refeitos no servidor)
+data/avisos/
+
+# Sensíveis: chaves de push, conta da central, IPs de visitantes
+data/push/
+data/central/
+data/visitas/
+
+# Logs
+*.log
+*.log.err
+
+# Páginas geradas por src/build.js (refeitas no servidor)
+tempo-e-chuva.html
+tempo-e-chuva-leve.html
+
+# Locais
+.claude/settings.local.json
+node_modules/
+.env
+
+# Imagens geradas para o Instagram
+instagram/posts/
+
+# Temporário do src/test-logica.js
+src/.comp_mod.js
