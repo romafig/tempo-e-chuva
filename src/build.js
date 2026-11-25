@@ -318,10 +318,9 @@ function flush() {
   if (qInput && qInput.value !== comp.state.q) qInput.value = comp.state.q;
   if (ufSel) {
     const sg = comp.solo ? comp.UF[comp.solo][0] : '';
-    if (ufSel.value !== sg) ufSel.value = sg;
     const lb = document.getElementById('uf-lbl');
-    if (lb) lb.textContent = sg || 'Brasil';
-    ufSel.parentNode.classList.toggle('on', !!sg);
+    if (lb && lb.textContent !== (sg || 'Brasil')) lb.textContent = sg || 'Brasil';
+    ufSel.classList.toggle('on', !!sg);
   }
   if (tlInput) {
     if (parseFloat(tlInput.value) !== comp.state.t) tlInput.value = comp.state.t;
@@ -329,6 +328,116 @@ function flush() {
     if (String(tlInput.min) !== String(vals.tlMin)) tlInput.min = vals.tlMin;
     tlInput.setAttribute('aria-label', vals.tlAria);
   }
+}
+
+
+// ---------- seletor de estado (painel próprio) ----------
+const REGIOES = [['Norte', ['AC', 'AP', 'AM', 'PA', 'RO', 'RR', 'TO']], ['Nordeste', ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE']], ['Centro-Oeste', ['DF', 'GO', 'MT', 'MS']], ['Sudeste', ['ES', 'MG', 'RJ', 'SP']], ['Sul', ['PR', 'RS', 'SC']]];
+const semAcento = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function seletorUF(btn) {
+  let pop = null, fundo = null, campo = null, lista = null, aberto = false, ativo = -1, opcoes = [];
+  const CHECK = '<svg class="uf-ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>';
+  const celular = () => window.matchMedia('(max-width: 640px)').matches;
+  function criar() {
+    fundo = document.createElement('div'); fundo.className = 'uf-fd'; fundo.hidden = true;
+    pop = document.createElement('div'); pop.id = 'uf-pop'; pop.className = 'uf-pop'; pop.hidden = true;
+    pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-modal', 'false'); pop.setAttribute('aria-label', 'Escolher estado');
+    pop.innerHTML = '<div class="uf-hd"><strong>Mostrar no mapa</strong><button type="button" class="uf-x" aria-label="Fechar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>' +
+      '<label class="uf-q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="text" autocomplete="off" spellcheck="false" placeholder="Filtrar estado ou sigla" aria-label="Filtrar estado" aria-controls="uf-ls"></label>' +
+      '<div class="uf-ls" id="uf-ls" role="listbox" aria-label="Estados"></div>';
+    document.body.appendChild(fundo); document.body.appendChild(pop);
+    campo = pop.querySelector('input'); lista = pop.querySelector('.uf-ls');
+    pop.querySelector('.uf-x').addEventListener('click', () => fechar(true));
+    fundo.addEventListener('click', () => fechar(false));
+    campo.addEventListener('input', () => { montar(); });
+    pop.addEventListener('keydown', tecla);
+    lista.addEventListener('click', (e) => { const o = e.target.closest('.uf-op'); if (o) escolher(o.getAttribute('data-uf')); });
+    lista.addEventListener('mousemove', (e) => { const o = e.target.closest('.uf-op'); if (o) marcar(opcoes.indexOf(o), false); });
+  }
+  // nível de aviso de cada estado agora (o mesmo do mapa)
+  function nivel(code) {
+    const G = comp.G, u = G && G.stats && G.stats.uf[code];
+    if (!u) return null;
+    let dom = 0;
+    for (let l = 3; l >= 1; l--) { if (u.c[l] >= Math.max(2, u.tot * 0.04)) { dom = l; break; } }
+    return { dom: dom, pct: Math.round(((u.tot - u.c[0]) / u.tot) * 100) };
+  }
+  function linha(sig, nome, code, sel) {
+    const n = code ? nivel(code) : null;
+    const cor = n && n.dom ? comp.FILL[n.dom] : '#5A5A5A';
+    const lv = n ? '<span class="uf-lv" title="Municípios com aviso de chuva agora">' + (n.pct > 0 ? n.pct + '%' : 'sem aviso') + '<span class="uf-dt" style="background:' + cor + '"></span></span>' : '';
+    return '<button type="button" role="option" class="uf-op' + (code ? '' : ' uf-br') + '" data-uf="' + sig + '" aria-selected="' + (sel ? 'true' : 'false') + '"><span class="uf-sg">' + (code ? sig : 'BR') + '</span><span class="uf-nm">' + esc(nome) + '</span>' + lv + CHECK + '</button>';
+  }
+  function montar() {
+    const q = semAcento(campo.value.trim());
+    const atual = comp.solo ? comp.UF[comp.solo][0] : '';
+    let h = '';
+    if (!q || semAcento('brasil inteiro todos').indexOf(q) >= 0) h += linha('', 'Brasil inteiro', null, !atual);
+    REGIOES.forEach((r) => {
+      let g = '';
+      r[1].forEach((sig) => {
+        const code = comp.ufCode(sig);
+        if (!code) return;
+        const nome = comp.UF[code][1];
+        if (q && semAcento(nome).indexOf(q) < 0 && semAcento(sig) !== q && semAcento(r[0]).indexOf(q) < 0) return;
+        g += linha(sig, nome, code, sig === atual);
+      });
+      if (g) h += '<div class="uf-gp" role="presentation">' + r[0] + '</div>' + g;
+    });
+    lista.innerHTML = h || '<p class="uf-vz">Nenhum estado com esse nome.</p>';
+    opcoes = Array.from(lista.querySelectorAll('.uf-op'));
+    const s = opcoes.findIndex((o) => o.getAttribute('aria-selected') === 'true');
+    marcar(q ? 0 : Math.max(0, s), !q);
+  }
+  function marcar(i, rolar) {
+    if (!opcoes.length) { ativo = -1; return; }
+    ativo = Math.max(0, Math.min(opcoes.length - 1, i));
+    opcoes.forEach((o, k) => o.classList.toggle('at', k === ativo));
+    if (rolar) opcoes[ativo].scrollIntoView({ block: 'nearest' });
+  }
+  function posicionar() {
+    if (celular()) return;
+    const r = btn.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 24);
+    let left = r.right - w + 6;
+    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
+    pop.style.left = left + 'px'; pop.style.top = (r.bottom + 10) + 'px'; pop.style.right = 'auto';
+    pop.style.maxHeight = Math.max(260, Math.min(560, window.innerHeight - r.bottom - 24)) + 'px';
+  }
+  function abrir() {
+    if (!pop) criar();
+    campo.value = ''; montar();
+    pop.hidden = false; fundo.hidden = !celular();
+    posicionar();
+    // abre já mostrando o estado escolhido
+    if (opcoes[ativo] && !campo.value) { const o = opcoes[ativo]; lista.scrollTop = Math.max(0, o.offsetTop - lista.clientHeight / 2 + o.offsetHeight / 2); }
+    requestAnimationFrame(() => { pop.classList.add('open'); fundo.classList.add('open'); });
+    aberto = true; btn.setAttribute('aria-expanded', 'true');
+    // no celular o teclado não sobe sozinho (a lista aparece inteira); no computador já dá para digitar
+    if (celular()) opcoes[ativo] && opcoes[ativo].focus({ preventScroll: true }); else campo.focus({ preventScroll: true });
+  }
+  function fechar(devolver) {
+    if (!aberto) return;
+    aberto = false; btn.setAttribute('aria-expanded', 'false');
+    pop.classList.remove('open'); fundo.classList.remove('open');
+    setTimeout(() => { if (!aberto) { pop.hidden = true; fundo.hidden = true; } }, 220);
+    if (devolver) btn.focus({ preventScroll: true });
+  }
+  function escolher(sig) { comp.setSoloSigla(sig, true); fechar(true); }
+  function tecla(e) {
+    if (e.key === 'Escape') { e.preventDefault(); fechar(true); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); marcar(ativo + 1, true); if (document.activeElement !== campo) opcoes[ativo].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); marcar(ativo - 1, true); if (document.activeElement !== campo) opcoes[ativo].focus(); }
+    else if (e.key === 'Home' && document.activeElement !== campo) { e.preventDefault(); marcar(0, true); opcoes[ativo].focus(); }
+    else if (e.key === 'End' && document.activeElement !== campo) { e.preventDefault(); marcar(opcoes.length - 1, true); opcoes[ativo].focus(); }
+    else if (e.key === 'Enter' && ativo >= 0 && opcoes[ativo]) { e.preventDefault(); escolher(opcoes[ativo].getAttribute('data-uf')); }
+    else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === campo ? (opcoes[ativo] || campo) : campo).focus(); }
+    else if (e.key.length === 1 && document.activeElement !== campo && !e.ctrlKey && !e.metaKey && !e.altKey) { campo.focus(); }
+  }
+  btn.addEventListener('click', (e) => { e.stopPropagation(); if (aberto) fechar(true); else abrir(); });
+  btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !aberto) { e.preventDefault(); abrir(); } });
+  document.addEventListener('pointerdown', (e) => { if (aberto && !pop.contains(e.target) && !btn.contains(e.target) && e.target !== fundo) fechar(false); }, true);
+  window.addEventListener('resize', () => { if (aberto) { fundo.hidden = !celular(); posicionar(); } });
+  window.addEventListener('scroll', () => { if (aberto && !celular()) posicionar(); }, { passive: true });
 }
 
 function boot() {
@@ -362,8 +471,8 @@ function boot() {
     qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') comp.renderVals().onKey(e); });
   }
   // escolher estado: o mapa mostra só ele, centralizado
-  ufSel = document.getElementById('uf-sel');
-  if (ufSel) ufSel.addEventListener('change', (e) => { comp.setSoloSigla(e.target.value, true); e.target.blur(); });
+  ufSel = document.getElementById('uf-btn');
+  if (ufSel) seletorUF(ufSel);
   tlInput = document.getElementById('tl');
   if (tlInput) tlInput.addEventListener('input', (e) => comp.setTimeSoon(parseFloat(e.target.value)));
   comp.componentDidMount();
@@ -528,11 +637,36 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .search-box:focus-within{border-color:rgba(255,255,255,.55);box-shadow:0 0 0 4px rgba(255,255,255,.08)}
 .search-box input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--map-text);font-size:16px;min-height:48px}
 .search-box input::placeholder{color:var(--map-muted)}
-.uf-pick{position:relative;flex:none;display:inline-flex;align-items:center;gap:5px;height:34px;margin-right:-6px;padding:0 10px;border-radius:999px;border:1px solid var(--map-line);color:var(--map-soft);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
-.uf-pick:hover,.uf-pick:focus-within{color:var(--map-text);border-color:rgba(255,255,255,.4)}
+.uf-pick{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;margin-right:-6px;padding:0 10px 0 11px;border-radius:999px;border:1px solid var(--map-line);background:transparent;color:var(--map-soft);font:inherit;font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.uf-pick:hover,.uf-pick:focus-visible,.uf-pick[aria-expanded="true"]{color:var(--map-text);border-color:rgba(255,255,255,.42);outline:none}
 .uf-pick.on{color:#000;background:#fff;border-color:#fff}
-.uf-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0}
-.uf-pick select option{color:#000;background:#fff}
+.uf-chev{transition:transform .25s cubic-bezier(.2,.8,.2,1)}.uf-pick[aria-expanded="true"] .uf-chev{transform:rotate(180deg)}
+.uf-pop{position:fixed;z-index:120;width:360px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;max-height:min(560px,calc(100vh - 120px));background:rgba(10,10,10,.96);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);color:#F5F5F5;border:1px solid rgba(255,255,255,.12);border-radius:20px;box-shadow:0 30px 80px -24px rgba(0,0,0,.9),0 0 0 1px rgba(0,0,0,.6);overflow:hidden;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1);pointer-events:none;font-family:var(--font)}
+.uf-pop.open{opacity:1;transform:none;pointer-events:auto}
+.uf-pop[hidden]{display:none}
+.uf-hd{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+.uf-hd strong{font-size:14px;font-weight:800;letter-spacing:-.01em;flex:1}
+.uf-x{width:32px;height:32px;display:grid;place-items:center;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#C8C8C8;cursor:pointer}.uf-x:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+.uf-q{display:flex;align-items:center;gap:8px;margin:10px 12px 4px;padding:0 12px;height:40px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#8F8F8F}
+.uf-q:focus-within{border-color:rgba(255,255,255,.3);color:#D4D4D4}
+.uf-q input{flex:1;min-width:0;height:38px;background:transparent;border:0;outline:none;color:#F5F5F5;font:inherit;font-size:16px}.uf-q input::placeholder{color:#8F8F8F}
+.uf-ls{position:relative;overflow:auto;overscroll-behavior:contain;padding:4px 6px 10px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.uf-ls::-webkit-scrollbar{width:8px}.uf-ls::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+.uf-gp{position:sticky;top:0;z-index:1;margin:6px 0 2px;padding:8px 10px 6px;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7A7A7A;background:linear-gradient(rgba(10,10,10,.98) 70%,rgba(10,10,10,0))}
+.uf-op{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:12px;background:transparent;color:#E8E8E8;font:inherit;font-size:14.5px;text-align:left;cursor:pointer;transition:background .12s}
+.uf-op:hover,.uf-op.at{background:rgba(255,255,255,.07)}.uf-op:focus-visible{outline:2px solid rgba(255,255,255,.6);outline-offset:-2px}
+.uf-op[aria-selected="true"]{background:rgba(255,255,255,.1);color:#fff}
+.uf-sg{flex:none;width:34px;height:26px;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);font-size:11.5px;font-weight:800;letter-spacing:.04em;color:#D4D4D4}
+.uf-op[aria-selected="true"] .uf-sg{background:#fff;color:#000;border-color:#fff}
+.uf-nm{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uf-lv{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#9A9A9A;font-variant-numeric:tabular-nums}
+.uf-dt{width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.6)}
+.uf-ck{flex:none;width:16px;color:#fff;opacity:0}.uf-op[aria-selected="true"] .uf-ck{opacity:1}
+.uf-br .uf-sg{font-size:13px}
+.uf-vz{padding:22px 16px;text-align:center;color:#8F8F8F;font-size:14px}
+.uf-fd{position:fixed;inset:0;z-index:119;background:rgba(0,0,0,.55);opacity:0;transition:opacity .2s;pointer-events:none}.uf-fd.open{opacity:1;pointer-events:auto}.uf-fd[hidden]{display:none}
+@media (max-width:640px){.uf-pop{left:0!important;right:0!important;top:auto!important;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:22px 22px 0 0;transform:translateY(24px);transform-origin:bottom center;padding-bottom:env(safe-area-inset-bottom,0px)}.uf-pop.open{transform:none}.uf-pop::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:rgba(255,255,255,.22);margin:8px auto 0}.uf-op{padding:12px 10px;font-size:15.5px}}
+body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 .results{margin-top:6px;border-radius:14px;overflow:hidden;background:rgba(10,10,10,.96);border:1px solid var(--map-line);animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .result{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:8px 14px;background:transparent;border:0;border-top:1px solid rgba(255,255,255,.08);text-align:left;cursor:pointer;color:var(--map-text)}
