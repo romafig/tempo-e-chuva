@@ -465,7 +465,7 @@ function paginaProposta(lead, base, q) {
 }
 
 // ---------- telas da central ----------
-const CSS_ADM = A.CSS + 'main{max-width:1240px}header div{max-width:1240px}.adm-nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 18px}.adm-nav a{padding:8px 14px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:var(--soft);font-weight:600;font-size:14px}.adm-nav a.on{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}' +
+const CSS_ADM = A.CSS + require('./globo').CSS + 'main{max-width:1240px}header div{max-width:1240px}.adm-nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 18px}.adm-nav a{padding:8px 14px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:var(--soft);font-weight:600;font-size:14px}.adm-nav a.on{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}' +
   '.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px;margin:0 0 14px}.kpis .card{margin:0}.kpi{font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1.1}.kpis .muted{font-size:13px}' +
   '.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}.cols .card{margin:0}.bars{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:7px}.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}.bars li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.bars li i{grid-column:1/-1;height:6px;border-radius:9px;background:var(--line);overflow:hidden;display:block}.bars li i b{display:block;height:100%;background:var(--ink);border-radius:9px}' +
@@ -529,6 +529,7 @@ function telaGeral(base, q) {
   const serie = r.serie.map((s) => ({ views: s.views, rot: s.dia.split('-').reverse().join('/'), curto: s.dia.slice(8) + '/' + s.dia.slice(5, 7) }));
   const corpo = per + '<div class="kpis">' + kpi('Visualizações', fmt(r.visualizacoes), d === 1 ? 'hoje' : 'em ' + d + ' dias') + kpi('Visitantes únicos', fmt(r.visitantes)) + kpi('Hoje', fmt(r.hoje), fmt(r.hojeVisitantes) + ' visitantes') +
     kpi('Pedidos novos', fmt(ls.filter((l) => l.status === 'novo').length), fmt(ls.length) + ' no CRM') + kpi('Recebido no mês', brl(cx.recebidoMes)) + kpi('A receber', brl(cx.aReceber)) + '</div>' +
+    require('./globo').bloco(d) +
     (d > 1 ? '<div class="card"><strong>Visualizações por dia</strong>' + grafico(serie, 'views') + '</div>' : '') +
     '<div class="cols">' +
     '<div class="card"><strong>De onde vêm</strong>' + barras(r.meios.map(([k, v]) => [MEIO[k] || k, v]), ext) + '</div>' +

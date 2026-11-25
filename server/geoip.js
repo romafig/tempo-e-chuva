@@ -6,7 +6,7 @@
 //
 // O arquivo da DB-IP (~85 MB, 7,7 milhões de faixas) é lido uma vez e reduzido a:
 //   - Brasil: cidade + UF;   - outros países: só o país (faixas vizinhas do mesmo país viram uma só).
-// Arquivos em data/geoip (fora do git): rotulos.json, v4.bin (início u32 + rótulo u32) e
+// Arquivos em data/geoip (fora do git): rotulos.json ({ v: 2, rot: rótulos, ll: lat/lon de cada rótulo }), v4.bin (início u32 + rótulo u32) e
 // v6.bin (64 bits iniciais do IPv6 em 2×u32 + rótulo u32). A precisão de cidade é aproximada.
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,8 @@ const UF = {
   'Rondônia': 'RO', 'Roraima': 'RR', 'Santa Catarina': 'SC', 'São Paulo': 'SP', 'Sergipe': 'SE', 'Tocantins': 'TO'
 };
 
-let base = null; // { rot: [...], v4: Uint32Array, v6: Uint32Array }
+let base = null; // { rot: [...], ll: [lat, lon, ...], idx: Map, v4: Uint32Array, v6: Uint32Array }
+let formatoVelho = false;
 
 // ---------- IPs em números ----------
 function ip4(s) {
@@ -55,9 +56,11 @@ function ip6(s) {
 // ---------- consulta ----------
 function carregar() {
   try {
-    const rot = JSON.parse(fs.readFileSync(path.join(DIR, 'rotulos.json'), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(path.join(DIR, 'rotulos.json'), 'utf8'));
+    formatoVelho = Array.isArray(j); // base de antes das coordenadas: vale até baixar de novo
+    const rot = formatoVelho ? j : j.rot, ll = formatoVelho ? [] : j.ll;
     const ler = (f) => { const b = fs.readFileSync(path.join(DIR, f)); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
-    base = { rot: rot, v4: ler('v4.bin'), v6: ler('v6.bin') };
+    base = { rot: rot, ll: ll, idx: new Map(rot.map((r, i) => [r, i])), v4: ler('v4.bin'), v6: ler('v6.bin') };
     return true;
   } catch (e) { return false; }
 }
@@ -89,6 +92,14 @@ function geo(ip) {
   return achou < 0 ? null : rotulo(a[achou * 3 + 2]);
 }
 
+// coordenadas aproximadas [lat, lon] de um resultado de geo() (o primeiro ponto da DB-IP com esse rótulo)
+function coord(g) {
+  if (!base || !g) return null;
+  const i = base.idx.get((g.c || '') + '|' + (g.e || '') + '|' + (g.p || ''));
+  if (i === undefined || base.ll[i * 2] === undefined || base.ll[i * 2] === null) return null;
+  return [base.ll[i * 2], base.ll[i * 2 + 1]];
+}
+
 // ---------- montar a base a partir do CSV da DB-IP ----------
 function campos(l) {
   const out = []; let i = 0;
@@ -104,8 +115,9 @@ function campos(l) {
 
 // lê o CSV (stream já descompactado) e grava os arquivos em DIR
 async function montar(entrada) {
-  const rot = ['']; const idx = new Map([['', 0]]);
-  const id = (r) => { let k = idx.get(r); if (k === undefined) { k = rot.length; rot.push(r); idx.set(r, k); } return k; };
+  const rot = ['']; const ll = [null, null]; const idx = new Map([['', 0]]);
+  let la = 0, lo = 0;
+  const id = (r) => { let k = idx.get(r); if (k === undefined) { k = rot.length; rot.push(r); idx.set(r, k); ll.push(isFinite(la) ? Math.round(la * 100) / 100 : null, isFinite(lo) ? Math.round(lo * 100) / 100 : null); } return k; };
   const v4 = [], v6 = [];
   let fim4 = -1, ult4 = -1, ult6 = -1, fim6 = null;
   const rl = readline.createInterface({ input: entrada, crlfDelay: Infinity });
@@ -115,6 +127,7 @@ async function montar(entrada) {
     if (f.length < 6) continue;
     const pais = f[3] === 'ZZ' ? '' : f[3];
     const r = !pais ? '' : pais === 'BR' ? (f[5] || '') + '|' + (UF[f[4]] || '') + '|BR' : '||' + pais;
+    la = parseFloat(f[6]); lo = parseFloat(f[7]);
     const k = id(r);
     if (f[0].indexOf(':') < 0) {
       const a = ip4(f[0]), b = ip4(f[1]);
@@ -147,7 +160,7 @@ async function montar(entrada) {
   const grava = (f, dados) => { fs.writeFileSync(path.join(DIR, f + '.tmp'), dados); fs.renameSync(path.join(DIR, f + '.tmp'), path.join(DIR, f)); };
   grava('v4.bin', Buffer.from(new Uint32Array(v4).buffer));
   grava('v6.bin', Buffer.from(new Uint32Array(v6).buffer));
-  grava('rotulos.json', JSON.stringify(rot)); // por último: é o que marca a idade da base
+  grava('rotulos.json', JSON.stringify({ v: 2, rot: rot, ll: ll })); // por último: é o que marca a idade da base
   return { faixas4: v4.length / 2, faixas6: v6.length / 3, rotulos: rot.length };
 }
 
@@ -180,7 +193,7 @@ async function atualizar() {
 }
 
 let rodando = false;
-function idade() { try { return Date.now() - fs.statSync(path.join(DIR, 'rotulos.json')).mtimeMs; } catch (e) { return Infinity; } }
+function idade() { if (formatoVelho) return Infinity; try { return Date.now() - fs.statSync(path.join(DIR, 'rotulos.json')).mtimeMs; } catch (e) { return Infinity; } }
 // carrega o que já existe e, se faltar ou estiver velho, atualiza em segundo plano; confere 1× por dia
 function iniciar() {
   carregar();
@@ -193,4 +206,4 @@ function iniciar() {
   setInterval(ver, 86400000).unref();
 }
 
-module.exports = { geo, iniciar, atualizar, montar, carregar, ip4, ip6, campos, CREDITO, pronto: () => !!base };
+module.exports = { geo, coord, iniciar, atualizar, montar, carregar, ip4, ip6, campos, CREDITO, pronto: () => !!base };

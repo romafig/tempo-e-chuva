@@ -73,6 +73,13 @@ const paginas = require('./paginas');
   assert.deepStrictEqual(GI.geo('2804:3ed8:bac5:12::5'), { c: 'Teófilo Otoni', e: 'MG', p: 'BR' });
   assert.deepStrictEqual(GI.geo('2001:3::1'), { c: '', e: '', p: 'DE' });
   assert.strictEqual(GI.geo('lixo'), null);
+  assert.deepStrictEqual(GI.coord(GI.geo('186.217.205.9')), [0, 0]);
+  // globo da central: divisas dos estados tiradas da malha do IBGE e pontos com a posição do município
+  const GL = require('./globo');
+  const dv = GL.divisas();
+  assert.ok(dv.uf.length > 100 && dv.br.length > 10 && dv.rot.length === 27, 'divisas e siglas dos 27 estados');
+  const bl = GL.bloco(7, { pontos: [{ label: 'Campinas / SP', br: true, lat: -22.9, lon: -47.06, aprox: false, visitas: 3, visitantes: 2, agora: 1, ultima: Date.now() }], semLugar: 0 });
+  assert.ok(bl.includes('id="globo-palco"') && bl.includes('Campinas / SP') && bl.split('</' + 'script>').length === 3, 'globo com dados e script');
   // app instalável: manifest, ícone do iPhone e registro do service worker em toda página pública
   assert.ok(r.corpo.includes('<link rel="manifest" href="/manifest.webmanifest">') && r.corpo.includes('apple-touch-icon') && r.corpo.includes("register('/sw.js')"));
   const man = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'web', 'manifest.webmanifest'), 'utf8'));
