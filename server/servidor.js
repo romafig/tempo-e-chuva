@@ -48,6 +48,8 @@ const ARQUIVOS = [
   [/^\/manifest\.webmanifest$/, 'server/web/manifest.webmanifest', 'estatico'],
   [/^\/icone\.svg$/, 'server/web/icone.svg', 'estatico'],
   [/^\/og\.png$/, 'server/web/og.png', 'estatico'],
+  // verificação do Google Search Console (arquivo dado pelo Google)
+  [/^\/google2983f26089f3215b\.html$/, 'server/web/google2983f26089f3215b.html', 'estatico'],
   [/^\/icones\/[a-z0-9-]+\.png$/, null, 'estatico', 'server/web']
 ];
 // quanto tempo cada tipo pode ficar no navegador (max-age) e na CDN (s-maxage)
