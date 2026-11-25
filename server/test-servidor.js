@@ -47,6 +47,12 @@ const paginas = require('./paginas');
   assert.ok(r.corpo.includes('<h2>Vai chover em Campinas hoje?</h2>'));
   assert.ok(r.corpo.includes('"@type":"FAQPage"') && r.corpo.includes('Quantos graus está fazendo em Campinas agora?'));
   assert.ok(r.corpo.includes('og:image" content="https://exemplo.test/og.png'));
+  // leitor de CNPJ do anúncio do Preggos: CNPJ conferido antes de sair daqui; só o resumo curto volta para a página
+  const PG = require('./preggos');
+  assert.ok(PG.cnpjValido('11.222.333/0001-81') && !PG.cnpjValido('11222333000182') && !PG.cnpjValido('11111111111111'));
+  const pc = PG.curto({ razaoSocial: 'X LTDA', nomeFantasia: null, days: 30, total: 5, nextClose: '2026-12-01T00:00:00Z', cnaes: [{ codigo: '1', descricao: 'd', principal: true }], alerts: [{ objeto: 'a', uf: 'MG' }, { objeto: 'b', uf: 'SP' }] });
+  assert.ok(pc.nome === 'X LTDA' && pc.total === 5 && pc.aviso.objeto === 'a' && !('alerts' in pc));
+  assert.strictEqual((await PG.radar('11222333000182', '1.2.3.4', 'abc')).status, 400);
   // app instalável: manifest, ícone do iPhone e registro do service worker em toda página pública
   assert.ok(r.corpo.includes('<link rel="manifest" href="/manifest.webmanifest">') && r.corpo.includes('apple-touch-icon') && r.corpo.includes("register('/sw.js')"));
   const man = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'web', 'manifest.webmanifest'), 'utf8'));

@@ -137,6 +137,12 @@ async function api(req, res, url) {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=15, s-maxage=15', 'content-length': b.length });
     return res.end(req.method === 'HEAD' ? undefined : b);
   }
+  // leitor de CNPJ do anúncio do Preggos: consulta o Preggos (que grava o lead no CRM dele) e devolve o resumo curto
+  let mp;
+  if ((mp = /^\/api\/preggos\/radar\/(\d{14})$/.exec(url)) && req.method === 'GET') {
+    const r = await require('./preggos').radar(mp[1], V.ipDe(req), String(req.headers['x-vid'] || ''));
+    return json(res, r.status, r.corpo);
+  }
   if (req.method !== 'POST') return json(res, 405, { erro: 'método' });
   // só aceita pedidos vindos do próprio site
   const origem = req.headers.origin;

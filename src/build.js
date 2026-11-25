@@ -8,7 +8,7 @@ const rd = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 // imagens dos anúncios (src/anuncios/) entram embutidas: src="anuncio:arquivo.png" vira data URI,
 // para aparecerem até com o arquivo aberto do disco e sem depender do site do anunciante
-const markup = rd('src', 'markup.html').replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
+const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
   const tipo = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp' }[ext];
   return 'data:' + tipo + ';base64,' + fs.readFileSync(path.join(ROOT, 'src', 'anuncios', f)).toString('base64');
 });
@@ -823,14 +823,7 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 @media (max-width:1180px){.ad-pgf{max-width:none}}
 @media (max-width:760px){.ad-pg-esq{display:none}}
 .ad-band{padding-top:12px;padding-bottom:8px}
-.ad-preggos{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:760px;min-height:90px;margin:0 auto;padding:14px 18px;border:1px solid #232329;border-radius:18px;background:radial-gradient(80% 140% at 100% 50%,rgba(43,99,255,.28),transparent 60%),#070708;color:#F2F3F5;text-decoration:none;transition:transform .3s var(--ease)}
-.ad-preggos:hover{transform:translateY(-2px)}
-.ad-pg-brand{display:flex;align-items:center;gap:10px;flex:none;font-weight:800;font-size:21px}
-.ad-pg-text{flex:1 1 260px;min-width:0}
-.ad-pg-h{display:block;font-weight:800;font-size:17px;line-height:1.25}
-.ad-pg-h span{color:#8AABFF}
-.ad-pg-s{display:block;font-size:13px;color:#9A9CA6;margin-top:3px}
-.ad-pg-btn{flex:none;background:#2B63FF;color:#fff;font-weight:700;font-size:14px;padding:10px 16px;border-radius:10px}
+${require('../server/preggos').CSS}
 
 /* ---------- seções ---------- */
 .section{position:relative;padding:96px 0}
@@ -940,6 +933,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 </script>
 <script>${require('../server/pwa').SCRIPT}</script>
 <script>${require('../server/visitas').SCRIPT}</script>
+<script>${require('../server/preggos').SCRIPT}</script>
 <script>${require('../server/anuncios').SCRIPT}</script>
 <script>${require('../server/visitas').SCRIPT_VIVO}</script>
 <script>(function(){var n=0,t=0;document.addEventListener('click',function(e){var c=e.target.closest&&e.target.closest('.footer-copy');if(!c)return;var a=Date.now();if(a-t>3000)n=0;t=a;if(++n>=5){n=0;location.href='/acesso'}});document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.altKey&&e.shiftKey&&(e.key==='A'||e.key==='a'||e.code==='KeyA')){e.preventDefault();location.href='/acesso'}})})();</script>
