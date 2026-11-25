@@ -47,6 +47,11 @@ const paginas = require('./paginas');
   assert.ok(r.corpo.includes('<h2>Vai chover em Campinas hoje?</h2>'));
   assert.ok(r.corpo.includes('"@type":"FAQPage"') && r.corpo.includes('Quantos graus está fazendo em Campinas agora?'));
   assert.ok(r.corpo.includes('og:image" content="https://exemplo.test/og.png'));
+  // app instalável: manifest, ícone do iPhone e registro do service worker em toda página pública
+  assert.ok(r.corpo.includes('<link rel="manifest" href="/manifest.webmanifest">') && r.corpo.includes('apple-touch-icon') && r.corpo.includes("register('/sw.js')"));
+  const man = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'web', 'manifest.webmanifest'), 'utf8'));
+  man.icons.concat(man.screenshots).filter((i) => /^\/icones\//.test(i.src)).forEach((i) => assert.ok(require('fs').existsSync(require('path').join(__dirname, 'web', i.src)), 'falta ' + i.src));
+  assert.ok(man.icons.some((i) => i.purpose === 'maskable') && man.display === 'standalone');
   assert.ok(r.corpo.includes('<link rel="canonical" href="https://exemplo.test/chuva/sp/campinas">'));
   assert.ok(r.corpo.includes('"@type":"BreadcrumbList"'));
   assert.ok(r.corpo.includes('https://wa.me/?text='));

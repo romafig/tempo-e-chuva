@@ -47,7 +47,8 @@ const ARQUIVOS = [
   [/^\/sw\.js$/, 'server/web/sw.js', 'sw'],
   [/^\/manifest\.webmanifest$/, 'server/web/manifest.webmanifest', 'estatico'],
   [/^\/icone\.svg$/, 'server/web/icone.svg', 'estatico'],
-  [/^\/og\.png$/, 'server/web/og.png', 'estatico']
+  [/^\/og\.png$/, 'server/web/og.png', 'estatico'],
+  [/^\/icones\/[a-z0-9-]+\.png$/, null, 'estatico', 'server/web']
 ];
 // quanto tempo cada tipo pode ficar no navegador (max-age) e na CDN (s-maxage)
 const CACHE = {
@@ -172,7 +173,7 @@ const servidor = http.createServer(async (req, res) => {
     // arquivos do disco
     const a = ARQUIVOS.find(([r]) => r.test(url));
     if (a) {
-      const rel = a[1] || url.slice(1);
+      const rel = a[1] || (a[3] ? a[3] + url : url.slice(1));
       const file = path.join(ROOT, rel);
       let st;
       try { st = fs.statSync(file); } catch (e) { st = null; }

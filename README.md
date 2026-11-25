@@ -165,6 +165,38 @@ Medido neste computador (Chrome, janela 1400×900), por quadro:
 
 Para medir de novo: abra a página com `?perf` no endereço; ela passa a responder ao evento `ac-bench` (usado só para testes).
 
+## App instalável (PWA, 25/11/2026)
+
+O site vira app no celular e no computador, sem login e sem loja de aplicativos.
+
+**Arquivos**
+- `server/web/manifest.webmanifest`: nome, cores, atalhos (Mapa e Estados) e capturas de tela que aparecem na janela de instalação.
+- `server/web/icones/`:
+  - ícones PNG 192 e 512, um maskable para Android e um de 180 para iPhone;
+  - selo das notificações;
+  - capturas `tela-celular.png` e `tela-computador.png`, feitas com dados reais.
+- `server/web/sw.js`: o service worker. Já mostrava as notificações; agora guarda cópias para abrir sem internet.
+  - Páginas: tenta a rede primeiro (até 4 s). Sem rede, abre a última cópia salva. Se a página nunca foi aberta, mostra a tela "Sem internet".
+  - Avisos e previsão do INMET: rede primeiro; sem rede, os últimos salvos. Os avisos já são salvos na instalação.
+  - Bairros, ícones e fontes: usa a cópia salva e renova em segundo plano.
+  - Nunca guarda `/api/`, respostas `no-store`/`private` (a central e o login) nem nada pessoal.
+  - Para forçar todos a renovar o cache, troque `VERSAO`.
+- `server/pwa.js`: o que vai em todas as páginas (mapa e cidades):
+  - metatags de app (iPhone e Android);
+  - registro do service worker;
+  - botão "Instalar app" no topo: aparece só quando o navegador permite instalar. No celular vira só o ícone. No Safari do iPhone, abre as instruções de "Adicionar à Tela de Início";
+  - aviso "Sem internet. Mostrando os últimos dados salvos.";
+  - barra do sistema acompanha o tema claro ou escuro;
+  - no modo app: sem destaque azul ao tocar e sem arrastar a tela para os lados.
+
+**Testado**
+- No Chrome de verdade:
+  - app instalável, sem erros no manifest;
+  - sem internet, o mapa e as cidades já visitadas abrem;
+  - uma cidade nunca aberta mostra a tela "Sem internet".
+- Sem rolagem lateral em 320, 375 e 414 px no mapa, Brasil, estado, cidade, bairro, `/anuncie` e `/privacidade`.
+- **HTTPS:** em produção o app precisa de HTTPS. Em localhost já funciona.
+
 ## Buscas, redes sociais e IAs (25/11/2026)
 
 O objetivo é responder às buscas do jeito que as pessoas escrevem, como "tempo na Bahia", "quantos graus em Belo Horizonte" ou "previsão do tempo Campinas".

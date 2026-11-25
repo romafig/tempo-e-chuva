@@ -27,11 +27,14 @@ const CONFIAR = process.env.CONFIAR_PROXY === '1';
 // ---------- quem é o visitante ----------
 function ipDe(req) {
   if (CONFIAR) {
+    // CDN na frente (Cloudflare etc.): o nginx só repassa esses cabeçalhos se vierem dela
     const cf = req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || req.headers['fastly-client-ip'];
     if (cf) return String(cf).trim().slice(0, 64);
-    const xf = req.headers['x-forwarded-for'];
-    if (xf) return String(xf).split(',')[0].trim().slice(0, 64);
+    // X-Real-IP é escrito pelo nginx com o IP real da conexão; o visitante não consegue forjar.
+    // (o primeiro item do X-Forwarded-For vem do próprio visitante, por isso fica por último)
     if (req.headers['x-real-ip']) return String(req.headers['x-real-ip']).trim().slice(0, 64);
+    const xf = req.headers['x-forwarded-for'];
+    if (xf) { const l = String(xf).split(',').map((s) => s.trim()).filter(Boolean); if (l.length) return l[l.length - 1].slice(0, 64); }
   }
   return String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '').slice(0, 64);
 }

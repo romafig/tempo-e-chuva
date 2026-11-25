@@ -185,6 +185,19 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
   servidor.close();
   fs.rmSync(TMP, { recursive: true, force: true });
+  
+  // IP do visitante atrás do nginx: X-Real-IP manda; o começo do X-Forwarded-For (que o visitante escreve) não engana
+  {
+    const assert2 = require('assert');
+    process.env.CONFIAR_PROXY = '1';
+    delete require.cache[require.resolve('./visitas')];
+    const V2 = require('./visitas');
+    const req = (h) => ({ headers: h, socket: { remoteAddress: '127.0.0.1' } });
+    assert2.strictEqual(V2.ipDe(req({ 'x-real-ip': '200.10.20.30', 'x-forwarded-for': '1.2.3.4, 200.10.20.30' })), '200.10.20.30');
+    assert2.strictEqual(V2.ipDe(req({ 'x-forwarded-for': '1.2.3.4, 200.10.20.30' })), '200.10.20.30');
+    console.log('IP atrás do proxy ok');
+  }
   console.log('testes da central ok');
   process.exit(0);
 })().catch((e) => { console.error(e); servidor.close(); process.exit(1); });
+
