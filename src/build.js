@@ -367,6 +367,7 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<meta name="google-site-verification" content="3SNMXxiZyserfDf8WEZt_gItiPwixzCeBmTQW98zKzs">
 ${require('../server/pwa').HEAD}
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%23000%22%2F%3E%3Cg%20transform%3D%22translate(12%2010)%20scale(3)%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202.5S5.4%209.9%205.4%2014.6a6.6%206.6%200%200%200%2013.2%200C18.6%209.9%2012%202.5%2012%202.5z%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M12%2014.6v-3.4%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M12%2014.6l2.9%201.7%22%20stroke%3D%22%2338BDF8%22%20stroke-width%3D%222%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2214.6%22%20r%3D%221.15%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <title>Tempo e Chuva: previsão do tempo, temperatura e alerta de chuva ao vivo</title>
