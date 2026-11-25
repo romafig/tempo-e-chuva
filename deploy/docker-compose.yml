@@ -1,0 +1,31 @@
+# Tempo e Chuva no VPS. Fica em /opt/tempo-e-chuva/app/deploy/ no servidor.
+# O código vem do git (deploy/publicar.sh); os dados que mudam ficam fora, em /opt/tempo-e-chuva/dados,
+# e sobrevivem a cada nova publicação.
+name: tempo-e-chuva
+services:
+  site:
+    image: node:26-alpine
+    working_dir: /app
+    user: "1000:1000"
+    # gera a página leve do mapa e sobe o site com o coletor de minuto em minuto
+    command: sh -c "node src/build.js --sem-zonas && exec node server/servidor.js --coletor"
+    environment:
+      PORT: "8080"
+      SITE_URL: https://tempoechuva.com.br
+      CONFIAR_PROXY: "1"
+      TZ: America/Sao_Paulo
+    env_file:
+      - path: /opt/tempo-e-chuva/dados/.env
+        required: false
+    volumes:
+      - /opt/tempo-e-chuva/app:/app
+      - /opt/tempo-e-chuva/dados/avisos:/app/data/avisos
+      - /opt/tempo-e-chuva/dados/push:/app/data/push
+      - /opt/tempo-e-chuva/dados/central:/app/data/central
+      - /opt/tempo-e-chuva/dados/visitas:/app/data/visitas
+    ports:
+      - "127.0.0.1:3020:8080"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
