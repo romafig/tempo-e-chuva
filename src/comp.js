@@ -58,6 +58,7 @@ class Component extends DCLogic {
     // ao arrastar, ampliar ou passar o mouse só essa imagem se move, e o mapa é repintado nítido quando para
     this.base = null;      // imagem guardada e a vista em que foi pintada
     this.baseC = null;     // canvas fora da tela
+    this.solo = null;      // código IBGE do estado mostrado sozinho (null = Brasil inteiro)
     this.baseVer = 0;      // muda quando níveis, filtro, bairros ou tamanho mudam
     this.baseQ = 1;        // resolução da imagem guardada (cai sozinha em aparelho lento)
     this.baseN = 0; this.fastN = 0; this.baseJust = 0;
@@ -147,6 +148,7 @@ class Component extends DCLogic {
         const later = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 4000 }) : (f) => setTimeout(f, 1500);
         later(() => this.loadBairroIndex());
         this.applyHash();
+        if (!location.hash) { let sv = null; try { sv = localStorage.getItem('tec-estado'); } catch (e) { /* sem armazenamento */ } if (sv) this.setSoloSigla(sv, false); }
         // link colado na mesma aba (só o # muda): vai até o lugar sem recarregar
         if (!this.onHash && typeof window !== 'undefined') { this.onHash = () => { if (this.G) this.applyHash(); }; window.addEventListener('hashchange', this.onHash); }
       })
@@ -274,7 +276,7 @@ class Component extends DCLogic {
     let hit = null, bd = 9 * 9;
     for (let i = 0; i < this.gauges.length; i++) {
       const g = this.gauges[i], dx = g.x * v.s + v.tx - x, dy = g.y * v.s + v.ty - y, d = dx * dx + dy * dy;
-      if (d <= bd) { bd = d; hit = g; }
+      if (d <= bd && (!this.solo || this.ufOfPt(g) === this.solo)) { bd = d; hit = g; }
     }
     return hit;
   }
@@ -319,7 +321,7 @@ class Component extends DCLogic {
     let hit = null, bd = 10 * 10;
     for (let i = 0; i < this.rios.length; i++) {
       const r = this.rios[i], dx = r.x * v.s + v.tx - x, dy = r.y * v.s + v.ty - y, d = dx * dx + dy * dy;
-      if (d <= bd) { bd = d; hit = r; }
+      if (d <= bd && (!this.solo || this.ufOfPt(r) === this.solo)) { bd = d; hit = r; }
     }
     return hit;
   }
@@ -566,6 +568,7 @@ class Component extends DCLogic {
     const G = this.G;
     const m = G && G.byId[String(code).slice(0, 7)];
     if (!m) return;
+    this.soloSegue(m.uf);
     this.focus = { k: 'city', id: m.id };
     this.setState({ focus: this.focus, cityId: m.id, bairroId: String(code), q: '', searchOpen: false });
     const b = this.bairrosOf(m) && m.bById[String(code)];
@@ -830,7 +833,8 @@ class Component extends DCLogic {
 
   applyHash() {
     const h = (typeof location !== 'undefined' && location.hash) || '';
-    const mc = /^#c=(\d{7})$/.exec(h), me = /^#e=([A-Za-z]{2})$/.exec(h), mb = /^#b=(\d{9,})$/.exec(h);
+    const mc = /^#c=(\d{7})$/.exec(h), me = /^#e=([A-Za-z]{2})$/.exec(h), mb = /^#b=(\d{9,})$/.exec(h), ms = /^#s=([A-Za-z]{2})$/.exec(h);
+    if (ms) { this.setSoloSigla(ms[1], true); return; }
     if (mb && this.G.byId[mb[1].slice(0, 7)]) this.focusBairro(mb[1], true);
     else if (mc && this.G.byId[mc[1]]) this.focusCity(mc[1], true);
     else if (me) {
@@ -979,7 +983,13 @@ class Component extends DCLogic {
       const bp = this.basePad();
       const f = this.fitView(this.G.bb, bp.pad, bp.padR, bp.padR);
       this.s0 = f.s;
-      if (!this.touched) this.view = f;
+      // com um estado escolhido, a tela nova enquadra o estado (não o Brasil)
+      if (this.solo && this.G.ufBB[this.solo] && (!this.touched || (this.focus && this.focus.k === 'uf'))) {
+        const ub = this.G.ufBB[this.solo], pad = 48;
+        const s = Math.min((w - 2 * pad) / (ub[2] - ub[0]), (h - 2 * pad) / (ub[3] - ub[1]));
+        this.anim = null;
+        this.view = { s: s, tx: w / 2 - ((ub[0] + ub[2]) / 2) * s, ty: h / 2 - ((ub[1] + ub[3]) / 2) * s };
+      } else if (!this.touched) this.view = f;
     }
     this.schedule();
   }
@@ -988,8 +998,9 @@ class Component extends DCLogic {
     const v = this.view, G = this.G;
     if (!G) return;
     const w = this.size.w, h = this.size.h, m = 80;
-    const x0 = G.bb[0] * v.s + v.tx, x1 = G.bb[2] * v.s + v.tx;
-    const y0 = G.bb[1] * v.s + v.ty, y1 = G.bb[3] * v.s + v.ty;
+    const bb = (this.solo && G.ufBB[this.solo]) || G.bb;
+    const x0 = bb[0] * v.s + v.tx, x1 = bb[2] * v.s + v.tx;
+    const y0 = bb[1] * v.s + v.ty, y1 = bb[3] * v.s + v.ty;
     if (x1 < m) v.tx += m - x1;
     if (x0 > w - m) v.tx -= x0 - (w - m);
     if (y1 < m) v.ty += m - y1;
@@ -1040,6 +1051,7 @@ class Component extends DCLogic {
     const uf = f.k === 'uf' ? f.id : (G.byId[f.id] || {}).uf;
     const lim = Math.max(this.s0 * 1.05, this.ufFitScale(uf) * 0.75);
     if (s >= lim) return false;
+    if (this.solo) { this.focusUF(this.solo); return true; }
     this.focusBR();
     return true;
   }
@@ -1051,6 +1063,7 @@ class Component extends DCLogic {
   }
 
   resetView() {
+    if (this.solo && this.G) { this.zoomToUF(this.solo); this.touched = false; return; }
     const bp = this.basePad();
     const f = this.fitView(this.G.bb, bp.pad, bp.padR, bp.padR);
     const w = this.size.w, h = this.size.h;
@@ -1087,6 +1100,7 @@ class Component extends DCLogic {
   /* ---------- foco ---------- */
 
   focusCity(id, zoom) {
+    if (this.G && this.G.byId[id]) this.soloSegue(this.G.byId[id].uf);
     this.focus = { k: 'city', id: id };
     this.setState({ focus: this.focus, cityId: id, bairroId: null, q: '', searchOpen: false, pushMsg: '' });
     if (zoom && this.G && this.G.byId[id]) this.zoomToCity(this.G.byId[id]);
@@ -1109,7 +1123,38 @@ class Component extends DCLogic {
     return { place: 'Brasil', many: 'municípios', tot: st.tot, c: st.c };
   }
 
+  /* ---------- só um estado ---------- */
+
+  // sigla ("MG") -> código IBGE ("31")
+  ufCode(sig) { const s = String(sig || '').toUpperCase(); return Object.keys(this.UF).find((k) => this.UF[k][0] === s) || null; }
+  ufOk(code) { return !this.solo || code === this.solo; }
+  // estado de um ponto do mapa (pluviômetro, rio): pelo código IBGE quando há, senão pela divisa
+  ufOfPt(o) {
+    if (o.ufc !== undefined) return o.ufc;
+    let u = o.ibge ? String(o.ibge).slice(0, 2) : '';
+    if (!this.UF[u] && this.G) {
+      u = '';
+      for (const k of Object.keys(this.G.ufRings)) { const b = this.G.ufBB[k]; if (b && o.x >= b[0] && o.x <= b[2] && o.y >= b[1] && o.y <= b[3] && this.inside(this.G.ufRings[k], o.x, o.y)) { u = k; break; } }
+    }
+    o.ufc = u;
+    return u;
+  }
+  setSoloSigla(sig, salvar) { const code = this.ufCode(sig); if (code || !sig) this.setSolo(code, salvar); }
+  // escolhe o estado (ou null para o Brasil inteiro); salvar: lembra neste aparelho para a próxima visita
+  setSolo(code, salvar) {
+    code = code && this.UF[code] ? code : null;
+    const mudou = code !== this.solo;
+    this.solo = code;
+    if (mudou) { this.baseVer++; this.hoverId = null; this.hoverB = null; this.hoverG = null; this.hoverR = null; }
+    if (salvar !== false) { try { if (code) localStorage.setItem('tec-estado', this.UF[code][0]); else localStorage.removeItem('tec-estado'); } catch (e) { /* sem armazenamento */ } }
+    this.setState({ solo: code });
+    if (code) this.focusUF(code); else this.focusBR();
+  }
+  // foco em lugar de outro estado (busca, ranking) com o modo estado ligado: troca o estado mostrado
+  soloSegue(code) { if (this.solo && code && code !== this.solo) { this.solo = code; this.baseVer++; try { localStorage.setItem('tec-estado', this.UF[code][0]); } catch (e) { /* ignore */ } this.setState({ solo: code }); } }
+
   focusBR() {
+    if (this.solo) { this.solo = null; this.baseVer++; try { localStorage.removeItem('tec-estado'); } catch (e) { /* ignore */ } this.setState({ solo: null }); }
     this.focus = { k: 'br', id: 'BR' };
     this.hoverId = null; this.hoverB = null; this.hoverG = null; this.hoverR = null; this.pendingHover = undefined;
     this.setState({ focus: this.focus, bairroId: null, searchOpen: false, hover: null });
@@ -1118,6 +1163,7 @@ class Component extends DCLogic {
   }
 
   focusUF(uf) {
+    this.soloSegue(uf);
     this.focus = { k: 'uf', id: uf };
     this.setState({ focus: this.focus, bairroId: null, searchOpen: false });
     if (this.G) this.zoomToUF(uf);
@@ -1146,6 +1192,7 @@ class Component extends DCLogic {
     for (let i = 0; i < ms.length; i++) {
       const b = ms[i].bb;
       if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) continue;
+      if (this.solo && ms[i].uf !== this.solo) continue;
       if (this.inside(ms[i].rings, wx, wy)) return ms[i];
     }
     return null;
@@ -1346,6 +1393,7 @@ class Component extends DCLogic {
     for (let i = 0; i < G.muns.length; i++) {
       const m = G.muns[i], b = m.bb;
       if (b[2] < wx0 || b[0] > wx1 || b[3] < wy0 || b[1] > wy1) continue;
+      if (this.solo && m.uf !== this.solo) continue;
       if (!this.hasBairros(m.id) || (!load && !m.B)) continue;
       const ov = (Math.min(b[2], wx1) - Math.max(b[0], wx0)) * (Math.min(b[3], wy1) - Math.max(b[1], wy0));
       cand.push({ m: m, o: this.focus && this.focus.id === m.id ? Infinity : ov });
@@ -1372,9 +1420,9 @@ class Component extends DCLogic {
     ctx.setTransform(bp * s, 0, 0, bp * s, bp * v.tx + M, bp * v.ty + M);
     ctx.lineJoin = 'round';
     // só os estados que aparecem na área
-    const ufAll = Object.keys(G.lvByUF);
+    const ufAll = this.solo && G.lvByUF[this.solo] ? [this.solo] : Object.keys(G.lvByUF);
     const ufs = ufAll.filter((uf) => { const b = G.ufBB[uf]; return !b || !(b[2] < wx0 || b[0] > wx1 || b[3] < wy0 || b[1] > wy1); });
-    const every = ufs.length === ufAll.length;
+    const every = !this.solo && ufs.length === ufAll.length;
     for (let l = 0; l < 4; l++) {
       ctx.fillStyle = this.lvOn[l] ? this.FILL[l] : this.FILL_OFF[l];
       for (let i = 0; i < ufs.length; i++) ctx.fill(G.lvByUF[ufs[i]][l]);
@@ -1471,7 +1519,7 @@ class Component extends DCLogic {
     this.wkBusy = true; this.wkAgain = false;
     this.wk.postMessage({
       type: 'render', job: job, view: v, bp: bp, M: M, cw: cw, ch: ch, w: w, h: h, k: k, ZB: this.ZB,
-      lvOn: this.lvOn.slice(), FILL: this.FILL, FILL_OFF: this.FILL_OFF, levels: levels, bc: bc
+      lvOn: this.lvOn.slice(), FILL: this.FILL, FILL_OFF: this.FILL_OFF, levels: levels, bc: bc, solo: this.solo
     }, [levels.buffer]);
   }
 
@@ -1552,9 +1600,9 @@ class Component extends DCLogic {
         ctx.clearRect(0, 0, d.cw, d.ch);
         ctx.setTransform(bp * s, 0, 0, bp * s, bp * v.tx + M, bp * v.ty + M);
         ctx.lineJoin = 'round';
-        const ufAll = Object.keys(lvByUF);
+        const ufAll = d.solo && lvByUF[d.solo] ? [d.solo] : Object.keys(lvByUF);
         const ufs = ufAll.filter((uf) => { const b = ufBB[uf]; return !b || !(b[2] < wx0 || b[0] > wx1 || b[3] < wy0 || b[1] > wy1); });
-        const every = ufs.length === ufAll.length;
+        const every = !d.solo && ufs.length === ufAll.length;
         for (let l = 0; l < 4; l++) {
           ctx.fillStyle = d.lvOn[l] ? d.FILL[l] : d.FILL_OFF[l];
           for (let i = 0; i < ufs.length; i++) ctx.fill(lvByUF[ufs[i]][l]);
@@ -1687,7 +1735,7 @@ class Component extends DCLogic {
     if (this.cemAlerts) {
       Object.keys(this.cemAlerts).forEach((id) => {
         const m = G.byId[id];
-        if (!m) return;
+        if (!m || !this.ufOk(m.uf)) return;
         const x = sx(m.c[0]), y = sy(m.c[1]);
         if (x < -10 || x > w + 10 || y < -10 || y > h + 10) return;
         const lv = this.cemAlerts[id][0].lv, r = 7 + Math.min(4, k * 0.3);
@@ -1706,6 +1754,7 @@ class Component extends DCLogic {
       this.rios.forEach((r) => {
         const x = sx(r.x), y = sy(r.y);
         if (x < -8 || x > w + 8 || y < -8 || y > h + 8) return;
+        if (this.solo && this.ufOfPt(r) !== this.solo) return;
         const zz = r === this.hoverR ? z + 2 : z;
         ctx.fillStyle = '#F5F5F5'; ctx.fillRect(x - zz, y - zz, zz * 2, zz * 2);
         ctx.lineWidth = 1.4; ctx.strokeStyle = '#000000'; ctx.strokeRect(x - zz, y - zz, zz * 2, zz * 2);
@@ -1730,6 +1779,7 @@ class Component extends DCLogic {
       for (let i = 0; i < this.gauges.length; i++) {
         const g = this.gauges[i], x = sx(g.x), y = sy(g.y);
         if (x < -6 || x > w + 6 || y < -6 || y > h + 6) continue;
+        if (this.solo && this.ufOfPt(g) !== this.solo) continue;
         ctx.beginPath(); ctx.arc(x, y, g === this.hoverG ? rad + 2 : rad, 0, Math.PI * 2);
         ctx.fillStyle = this.gColor(g.mm); ctx.fill();
         ctx.lineWidth = 1.2; ctx.strokeStyle = '#000000'; ctx.stroke();
@@ -1747,7 +1797,7 @@ class Component extends DCLogic {
       return { dom: dom, pct: Math.round(((u.tot - u.c[0]) / u.tot) * 100) };
     };
 
-    if (k < 3.6) {
+    if (k < 3.6 && !this.solo) {
       const alpha = Math.min(1, Math.max(0, (3.6 - k) / 1.2));
       ctx.globalAlpha = alpha;
       const callouts = [];
@@ -1803,11 +1853,12 @@ class Component extends DCLogic {
       ctx.globalAlpha = 1;
     }
 
-    if (k >= 1.9) {
+    if (k >= 1.9 || this.solo) {
       const placed = [];
       ctx.font = '600 12px ' + fam;
       ctx.textAlign = 'left';
       const put = (m, force) => {
+        if (!this.ufOk(m.uf)) return;
         const x = sx(m.c[0]), y = sy(m.c[1]);
         if (x < 6 || x > w - 6 || y < 6 || y > h - 6) return;
         const tw = m.tw12 || (m.tw12 = ctx.measureText(m.name).width);
@@ -1827,7 +1878,7 @@ class Component extends DCLogic {
       if (f && f.k === 'city' && G.byId[f.id]) put(G.byId[f.id], true);
       if (this.hoverId && G.byId[this.hoverId] && (!f || f.id !== this.hoverId)) put(G.byId[this.hoverId], true);
       G.caps.forEach((m) => put(m, false));
-      if (k >= 4.5) G.cities2.forEach((m) => put(m, false));
+      if (k >= 4.5 || this.solo) G.cities2.forEach((m) => put(m, false));
       // nomes dos bairros: maiores primeiro, sem sobrepor
       if (bVis.length && k >= this.ZB * 1.4) {
         ctx.font = '600 11px ' + fam;

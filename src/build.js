@@ -189,7 +189,7 @@ const pending = new Set(); let queued = false;
 const acts = {}; let actN = 0; const regionActs = {}; const regionEls = {};
 const esc = (v) => (v == null ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
 const mkA = (name) => (ev, fn) => { const id = 'a' + (++actN); acts[id] = { ev: ev, fn: fn }; (regionActs[name] = regionActs[name] || []).push(id); return id; };
-let comp = null, qInput = null, tlInput = null;
+let comp = null, qInput = null, tlInput = null, ufSel = null;
 
 // números que contam até o valor novo (como os contadores animados), respeitando "reduzir movimento"
 const lastCount = {};
@@ -316,6 +316,13 @@ function flush() {
   if (comp.canvas) comp.canvas.style.touchAction = vals.touchAction;
   document.body.classList.toggle('calmo', !!comp.state.reduce);
   if (qInput && qInput.value !== comp.state.q) qInput.value = comp.state.q;
+  if (ufSel) {
+    const sg = comp.solo ? comp.UF[comp.solo][0] : '';
+    if (ufSel.value !== sg) ufSel.value = sg;
+    const lb = document.getElementById('uf-lbl');
+    if (lb) lb.textContent = sg || 'Brasil';
+    ufSel.parentNode.classList.toggle('on', !!sg);
+  }
   if (tlInput) {
     if (parseFloat(tlInput.value) !== comp.state.t) tlInput.value = comp.state.t;
     tlInput.setAttribute('aria-valuetext', vals.timeLabel);
@@ -354,6 +361,9 @@ function boot() {
     qInput.addEventListener('input', (e) => comp.setState({ q: e.target.value, searchOpen: true }));
     qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') comp.renderVals().onKey(e); });
   }
+  // escolher estado: o mapa mostra só ele, centralizado
+  ufSel = document.getElementById('uf-sel');
+  if (ufSel) ufSel.addEventListener('change', (e) => { comp.setSoloSigla(e.target.value, true); e.target.blur(); });
   tlInput = document.getElementById('tl');
   if (tlInput) tlInput.addEventListener('input', (e) => comp.setTimeSoon(parseFloat(e.target.value)));
   comp.componentDidMount();
@@ -518,6 +528,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .search-box:focus-within{border-color:rgba(255,255,255,.55);box-shadow:0 0 0 4px rgba(255,255,255,.08)}
 .search-box input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--map-text);font-size:16px;min-height:48px}
 .search-box input::placeholder{color:var(--map-muted)}
+.uf-pick{position:relative;flex:none;display:inline-flex;align-items:center;gap:5px;height:34px;margin-right:-6px;padding:0 10px;border-radius:999px;border:1px solid var(--map-line);color:var(--map-soft);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.uf-pick:hover,.uf-pick:focus-within{color:var(--map-text);border-color:rgba(255,255,255,.4)}
+.uf-pick.on{color:#000;background:#fff;border-color:#fff}
+.uf-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0}
+.uf-pick select option{color:#000;background:#fff}
 .results{margin-top:6px;border-radius:14px;overflow:hidden;background:rgba(10,10,10,.96);border:1px solid var(--map-line);animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .result{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:8px 14px;background:transparent;border:0;border-top:1px solid rgba(255,255,255,.08);text-align:left;cursor:pointer;color:var(--map-text)}
