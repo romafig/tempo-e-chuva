@@ -215,7 +215,11 @@ if (require.main === module) {
   prazo(); setInterval(prazo, 12 * 3600000).unref();
   if (!central.caminho()) console.log('central: sem senha ainda. Crie com: node server/central.js --senha');
   console.log('lugares:', G.lista.length, 'municípios,', G.nBairros, 'bairros/zonas em', Date.now() - t0, 'ms');
-  servidor.listen(PORT, () => console.log('Tempo e Chuva em http://localhost:' + PORT));
+  // temperatura dos aeroportos já carregada antes da primeira página (no máximo 8 s; se falhar, abre assim mesmo)
+  require('./tempo').leituras(8000).catch(() => []).then((l) => {
+    console.log('temperatura agora:', l.length, 'aeroportos');
+    servidor.listen(PORT, () => console.log('Tempo e Chuva em http://localhost:' + PORT));
+  });
 
   if (process.argv.includes('--coletor')) {
     const { coletar } = require('./coletor');
