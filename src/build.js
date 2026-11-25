@@ -289,6 +289,19 @@ function efeitos() {
 function renderRegion(name, vals) {
   const el = regionEls[name];
   if (!el) return;
+  // quadro do mouse: com o mesmo conteúdo, só muda de lugar (redesenhar repetia a animação e piscava)
+  if (name === 'tip') {
+    const html = T.tip(Object.assign({}, vals, { tipLeft: '0px', tipTop: '0px' }), () => '', esc);
+    const velho = el.querySelector('.tip');
+    if (velho && html === el._tipHtml) { velho.style.left = vals.tipLeft; velho.style.top = vals.tipTop; return; }
+    el._tipHtml = html;
+    (regionActs.tip || []).forEach((id) => { delete acts[id]; }); regionActs.tip = [];
+    el.innerHTML = T.tip(vals, mkA(name), esc);
+    const novo = el.querySelector('.tip');
+    // trocou de cidade com o quadro já aberto: troca o texto sem animar de novo
+    if (novo && velho) novo.style.animation = 'none';
+    return;
+  }
   (regionActs[name] || []).forEach((id) => { delete acts[id]; });
   regionActs[name] = [];
   const ae = document.activeElement;
