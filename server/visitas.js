@@ -1,7 +1,7 @@
 // Registro de visitas do Tempo e Chuva (só para a central do dono do site).
 //
 // Cada página manda um aviso leve (navigator.sendBeacon para /api/v) ao abrir; o servidor anota:
-//   hora, IP, cidade/estado aproximados (cabeçalhos da CDN, se houver), página, de onde veio
+//   hora, IP, cidade/estado aproximados (base DB-IP no servidor), página, de onde veio
 //   (busca, rede social, link direto, outro site, campanha), termo buscado quando o buscador informa,
 //   aparelho/sistema/navegador e um identificador anônimo do navegador (para contar visitantes únicos).
 // Também anota quando um anúncio aparece na tela e quando alguém clica nele (para o financeiro).
@@ -39,15 +39,12 @@ function ipDe(req) {
   return String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '').slice(0, 64);
 }
 
-// cidade/estado/país aproximados, quando a CDN informa (Cloudflare com "visitor location headers",
-// Vercel, CloudFront). Sem CDN fica vazio: o servidor não consulta serviços de terceiros com o IP.
-function geoDe(req) {
-  const h = req.headers;
-  const dec = (v) => { try { return decodeURIComponent(String(v || '')); } catch (e) { return String(v || ''); } };
-  const cidade = dec(h['cf-ipcity'] || h['x-vercel-ip-city'] || h['cloudfront-viewer-city']).slice(0, 60);
-  const estado = String(h['cf-region-code'] || h['cf-region'] || h['x-vercel-ip-country-region'] || h['cloudfront-viewer-country-region'] || '').slice(0, 40);
-  const pais = String(h['cf-ipcountry'] || h['x-vercel-ip-country'] || h['cloudfront-viewer-country'] || '').slice(0, 4);
-  return cidade || estado || pais ? { c: cidade, e: estado, p: pais } : null;
+// cidade/estado/país aproximados pelo IP, com a base DB-IP que fica no próprio servidor (server/geoip.js).
+// Não usa cabeçalhos de localização (cf-ipcity etc.): sem CDN na frente, qualquer um poderia forjá-los.
+const GEO = require('./geoip');
+function geoDe(ip) {
+  const g = GEO.geo(ip);
+  return g && (g.c || g.e || g.p) ? g : null;
 }
 
 function aparelho(ua) {
@@ -115,7 +112,7 @@ function registrar(req, corpo, hostSite) {
   const a = aparelho(ua);
   const e = { t: Date.now(), ev: ev, ip: ipDe(req), v: limpa(corpo.v, 40).replace(/[^a-z0-9]/gi, ''), p: pagina.split('?')[0], meio: o.meio, fonte: o.fonte, ref: o.host, q: o.termo, dev: a.dev, so: a.so, nav: a.nav };
   if (o.utm) e.utm = o.utm;
-  const g = geoDe(req); if (g) e.geo = g;
+  const g = geoDe(e.ip); if (g) e.geo = g;
   if (ev !== 'view') e.ad = limpa(corpo.ad, 60).toLowerCase().replace(/[^a-z0-9.-]/g, '');
   fila.push(e);
   agendar();
@@ -131,6 +128,8 @@ function lerDia(d) {
   if (c && c.mtime === st.mtimeMs) return c.linhas;
   const linhas = [];
   fs.readFileSync(f, 'utf8').split('\n').forEach((l) => { if (l) { try { linhas.push(JSON.parse(l)); } catch (e) { /* linha quebrada */ } } });
+  // visitas gravadas antes da base de localização: completa na leitura (o arquivo não muda)
+  linhas.forEach((e) => { if (!e.geo && e.ip) { const g = geoDe(e.ip); if (g) e.geo = g; } });
   CACHE.set(d, { mtime: st.mtimeMs, linhas: linhas });
   if (CACHE.size > 120) CACHE.delete(CACHE.keys().next().value);
   return linhas;
@@ -167,7 +166,7 @@ function resumo(nDias) {
     fontes: conta(ext, (e) => e.fonte),
     termos: conta(views, (e) => e.q),
     paginas: conta(views, (e) => e.p),
-    cidades: conta(views, (e) => (e.geo && (e.geo.c || e.geo.e) ? [e.geo.c, e.geo.e].filter(Boolean).join(' / ') : '')),
+    cidades: conta(views, (e) => (!e.geo ? '' : e.geo.c || e.geo.e ? [e.geo.c, e.geo.e].filter(Boolean).join(' / ') : e.geo.p ? 'Fora do Brasil (' + e.geo.p + ')' : '')),
     aparelhos: conta(views, (e) => e.dev),
     sistemas: conta(views, (e) => e.so),
     anuncios: ads

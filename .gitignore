@@ -6,6 +6,9 @@ data/push/
 data/central/
 data/visitas/
 
+# Base de localização por IP (DB-IP, baixada pelo servidor todo mês)
+data/geoip/
+
 # Logs
 *.log
 *.log.err

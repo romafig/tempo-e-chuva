@@ -53,6 +53,26 @@ const paginas = require('./paginas');
   const pc = PG.curto({ razaoSocial: 'X LTDA', nomeFantasia: null, days: 30, total: 5, nextClose: '2026-12-01T00:00:00Z', cnaes: [{ codigo: '1', descricao: 'd', principal: true }], alerts: [{ objeto: 'a', uf: 'MG' }, { objeto: 'b', uf: 'SP' }] });
   assert.ok(pc.nome === 'X LTDA' && pc.total === 5 && pc.aviso.objeto === 'a' && !('alerts' in pc));
   assert.strictEqual((await PG.radar('11222333000182', '1.2.3.4', 'abc')).status, 400);
+  // localização por IP com a base DB-IP local (montada aqui de um CSV mínimo, sem baixar nada)
+  process.env.GEOIP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-geo-'));
+  delete require.cache[require.resolve('./geoip')];
+  const GI = require('./geoip');
+  assert.deepStrictEqual(GI.ip6('2804:7010:4e6::1'), [0x28047010, 0x04e60000]);
+  assert.deepStrictEqual(GI.campos('1.0.0.0,1.0.0.255,SA,BR,"São Paulo","Herval d\'Oeste",-1,2'), ['1.0.0.0', '1.0.0.255', 'SA', 'BR', 'São Paulo', "Herval d'Oeste", '-1', '2']);
+  const linhasCsv = [];
+  for (let i = 0; i < 1100; i++) linhasCsv.push('10.' + (i >> 8) + '.' + (i & 255) + '.0,10.' + (i >> 8) + '.' + (i & 255) + '.255,EU,' + (i % 2 ? 'FR' : 'DE') + ',,,0,0');
+  linhasCsv.push('186.217.204.0,186.217.207.255,SA,BR,"São Paulo",Jaboticabal,0,0', '186.217.208.0,186.217.208.255,SA,BR,"Federal District",Brasília,0,0');
+  for (let i = 0; i < 1100; i++) linhasCsv.push('2001:' + i.toString(16) + '::,2001:' + i.toString(16) + ':ffff:ffff:ffff:ffff:ffff:ffff,EU,' + (i % 2 ? 'DE' : 'FR') + ',,,0,0');
+  linhasCsv.push('2804:3ed8:bac5::,2804:3ed8:bac5:ffff:ffff:ffff:ffff:ffff,SA,BR,"Minas Gerais","Teófilo Otoni",0,0');
+  await GI.montar(require('stream').Readable.from(linhasCsv.join('\n') + '\n'));
+  GI.carregar();
+  assert.deepStrictEqual(GI.geo('186.217.205.9'), { c: 'Jaboticabal', e: 'SP', p: 'BR' });
+  assert.deepStrictEqual(GI.geo('::ffff:186.217.208.1'), { c: 'Brasília', e: 'DF', p: 'BR' });
+  assert.strictEqual(GI.geo('186.217.209.1'), null, 'buraco sem dado');
+  assert.deepStrictEqual(GI.geo('10.1.2.3'), { c: '', e: '', p: 'DE' });
+  assert.deepStrictEqual(GI.geo('2804:3ed8:bac5:12::5'), { c: 'Teófilo Otoni', e: 'MG', p: 'BR' });
+  assert.deepStrictEqual(GI.geo('2001:3::1'), { c: '', e: '', p: 'DE' });
+  assert.strictEqual(GI.geo('lixo'), null);
   // app instalável: manifest, ícone do iPhone e registro do service worker em toda página pública
   assert.ok(r.corpo.includes('<link rel="manifest" href="/manifest.webmanifest">') && r.corpo.includes('apple-touch-icon') && r.corpo.includes("register('/sw.js')"));
   const man = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'web', 'manifest.webmanifest'), 'utf8'));
