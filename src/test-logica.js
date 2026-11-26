@@ -41,19 +41,20 @@ const api={hoje:[
   {id:4,descricao:'Acumulado de Chuva',severidade:'Grande Perigo',id_severidade:8,inicio:br(N+20*H),fim:br(N+40*H),geocodes:'4314902',riscos:[],instrucoes:[]}
 ]};
 c.alerts=c.parseAlerts(api); c.now=N;
-assert.strictEqual(c.alerts.length,3,'Baixa Umidade fica de fora');
+assert.strictEqual(c.alerts.length,4,'Baixa Umidade também entra (calor e tempo seco)');
+assert.strictEqual(c.alerts.find(a=>a.id===3).ic,'🏜️'); assert.strictEqual(c.iconOf('Onda de Calor'),'🌡️'); assert.strictEqual(c.iconOf('Vendaval'),'💨'); assert.strictEqual(c.iconOf('Geada'),'❄️');
 assert.strictEqual(c.parseBR('2026-11-23 10:00'),Date.UTC(2026,10,23,13,0),'horário de Brasília = UTC-3');
 c.state.aStatus='ok'; c.state.aAt=N; c.setTime(0);
 assert.strictEqual(c.G.byId['3106200'].lv,2,'BH pega o maior nível (Perigo)');
 assert.strictEqual(c.G.byId['3106200'].al.length,2);
 assert.strictEqual(c.G.byId['3304557'].lv,1);
-assert.strictEqual(c.G.byId['2304400'].lv,0);
+assert.strictEqual(c.G.byId['2304400'].lv,2,'Fortaleza com aviso de baixa umidade');
 assert.strictEqual(c.G.byId['4314902'].lv,0,'aviso futuro ainda não vale agora');
-assert.deepStrictEqual(c.G.stats.c.slice(1),[1,2,0]);
+assert.deepStrictEqual(c.G.stats.c.slice(1),[1,3,0]);
 c.view={...c.view,s:c.s0}; c.state.hover=null;
 c.state.focus={k:'city',id:'3106200'}; c.state.cityId='3106200';
 let v=c.renderVals();
-assert.strictEqual(v.cType,'Tempestade'); assert.strictEqual(v.cRisks,'Chuva entre 30 e 60 mm/h.'); assert.deepStrictEqual(v.tips,['Ligue 199.']);
+assert.strictEqual(v.cType,'⛈️ Tempestade'); assert.strictEqual(v.cRisks,'Chuva entre 30 e 60 mm/h.'); assert.deepStrictEqual(v.tips,['Ligue 199.']);
 assert.strictEqual(v.cOthers.length,1); assert.ok(/^Ao vivo/.test(v.liveText));
 // resumo acompanha o local: cidade com bairros -> bairros; estado -> municípios do estado; Brasil -> todos
 if (c.hasBairros('3106200') && c.bairrosOf(c.G.byId['3106200'])) { assert.strictEqual(v.sumPlace,'Belo Horizonte'); assert.ok(/^bairros com aviso, de d/.test(v.sumUnit), v.sumUnit); }
@@ -61,7 +62,7 @@ else { assert.strictEqual(v.sumPlace,'Minas Gerais'); assert.strictEqual(v.sumUn
 { const f0=c.state.focus; c.state.focus={k:'uf',id:'31'}; let w=c.renderVals();
   assert.strictEqual(w.sumPlace,'Minas Gerais'); assert.strictEqual(w.sumUnit,'municípios com aviso, de 853');
   c.state.focus={k:'br',id:'BR'}; w=c.renderVals();
-  assert.strictEqual(w.totAlert,'3'); assert.strictEqual(w.sumPlace,'Brasil'); assert.ok(w.isUF && w.uName==='Brasil' && w.uKind==='País inteiro');
+  assert.strictEqual(w.totAlert,'4'); assert.strictEqual(w.sumPlace,'Brasil'); assert.ok(w.isUF && w.uName==='Brasil' && w.uKind==='País inteiro');
   console.log('resumo por local ok:',w.sumUnit);
   c.state.focus=f0; }
 console.log('BH agora:',v.cType,'|',v.cWhen,'| outros:',v.cOthers.map(o=>o.name).join(', '));

@@ -7,7 +7,7 @@
 //   enviados.json     { [hash]: { [lugar]: { [id_aviso]: nivel } } }  para não avisar duas vezes a mesma coisa
 // Só guardamos o endereço de entrega do navegador e os lugares escolhidos: nenhum dado pessoal.
 //
-// Envio: depois de cada coleta, cada inscrito recebe uma notificação por aviso de chuva novo (ou que ficou
+// Envio: depois de cada coleta, cada inscrito recebe uma notificação por aviso do INMET novo (chuva, calor, vento, frio...) ou que ficou
 // mais grave) de nível Perigo ou Grande Perigo que cobre o lugar escolhido e ainda não acabou.
 // Variáveis: PUSH_DIR (pasta), PUSH_CONTATO (mailto: ou https: do responsável, pedido pelos serviços de push),
 // SITE_URL (endereço público do site, para o link da notificação), PUSH_NIVEL (nível mínimo, padrão 2).

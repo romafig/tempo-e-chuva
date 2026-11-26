@@ -16,7 +16,7 @@ const UF = {
   '51': ['MT', 'Mato Grosso'], '52': ['GO', 'Goiás'], '53': ['DF', 'Distrito Federal']
 };
 const LV = [
-  { name: 'Sem aviso', action: 'Sem aviso de chuva', short: 'Nenhum aviso de chuva do INMET agora.', bg: '#232323', fg: '#F5F5F5' },
+  { name: 'Sem aviso', action: 'Sem aviso', short: 'Nenhum aviso do INMET agora.', bg: '#232323', fg: '#F5F5F5' },
   { name: 'Perigo Potencial', action: 'Fique atento', short: 'Fenômeno possível, com impacto pequeno. Acompanhe a previsão.', bg: '#F2C21B', fg: '#231C00' },
   { name: 'Perigo', action: 'Prepare-se', short: 'Risco moderado de danos e transtornos. Revise seus planos.', bg: '#F07A1F', fg: '#1F1000' },
   { name: 'Grande Perigo', action: 'Proteja-se agora', short: 'Alto risco de danos graves. Siga as orientações da Defesa Civil.', bg: '#D32F2F', fg: '#FFFFFF' }
@@ -155,9 +155,11 @@ function poligono(txt) {
   return { rings: rings, bb: forma(rings).bb };
 }
 
-// mesma regra da página (comp.js parseAlerts)
+// ícone do tipo de risco (mesma regra de comp.js iconOf)
+const icone = (t) => /granizo/i.test(t) ? '🧊' : /tempestade/i.test(t) ? '⛈️' : /chuva/i.test(t) ? '🌧️' : /calor/i.test(t) ? '🌡️' : /umidade/i.test(t) ? '🏜️' : /geada|frio|decl[ií]nio/i.test(t) ? '❄️' : /costeir|ressaca/i.test(t) ? '🌊' : /tornado/i.test(t) ? '🌪️' : /vent|vendaval|ciclone/i.test(t) ? '💨' : '⚠️';
+
+// mesma regra da página (comp.js parseAlerts): todos os avisos do INMET (chuva, calor, umidade, vento, frio...)
 function lerAvisos(j) {
-  const RAIN = /chuva|tempestade|granizo/i;
   const SEV = { 6: 1, 7: 2, 8: 3 }, SEVN = { 'Perigo Potencial': 1, 'Perigo': 2, 'Grande Perigo': 3 };
   const clean = (arr) => (Array.isArray(arr) ? arr : []).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
   const best = {};
@@ -168,7 +170,7 @@ function lerAvisos(j) {
   }));
   const out = [];
   Object.values(best).forEach((a) => {
-    if (a.encerrado || !RAIN.test(a.descricao || '')) return;
+    if (a.encerrado || !String(a.descricao || '').trim()) return;
     const lv = SEV[a.id_severidade] || SEVN[a.severidade];
     if (!lv) return;
     const t0 = parseBR(a.inicio), t1 = parseBR(a.fim);
@@ -177,7 +179,7 @@ function lerAvisos(j) {
     if (!ids.length) return;
     out.push({
       id: a.id, aviso: String(a.id_aviso != null ? a.id_aviso : a.id), seq: a.id_sequencia || 0,
-      tipo: String(a.descricao).trim(), lv: lv, t0: t0, t1: t1, idSet: new Set(ids),
+      tipo: String(a.descricao).trim(), ic: icone(String(a.descricao)), chuva: /chuva|tempestade|granizo/i.test(a.descricao), lv: lv, t0: t0, t1: t1, idSet: new Set(ids),
       riscos: clean(a.riscos).join(' '), instrucoes: clean(a.instrucoes), poly: poligono(a.poligono)
     });
   });

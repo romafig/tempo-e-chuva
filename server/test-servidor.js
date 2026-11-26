@@ -31,8 +31,8 @@ const paginas = require('./paginas');
     { id: 1, id_aviso: 10, id_sequencia: 1, descricao: 'Tempestade', id_severidade: 7, inicio: br(agora - 3600000), fim: br(agora + 5 * 3600000), geocodes: '3106200,3550308', poligono: JSON.stringify(poly), riscos: ['Chuva forte.'], instrucoes: ['Ligue 199.'] },
     { id: 2, id_aviso: 10, id_sequencia: 0, descricao: 'Tempestade', id_severidade: 6, inicio: br(agora), fim: br(agora + 3600000), geocodes: '3106200' },
     { id: 3, id_aviso: 11, id_sequencia: 1, descricao: 'Baixa umidade', id_severidade: 8, inicio: br(agora), fim: br(agora + 3600000), geocodes: '3106200' }
-  ], futuro: [] });
-  assert.strictEqual(lista.length, 1, 'só chuva, sequência mais nova');
+  ], futuro: [] }).filter((a) => a.chuva);
+  assert.strictEqual(lista.length, 1, 'chuva: sequência mais nova');
   assert.strictEqual(lista[0].lv, 2);
   assert.strictEqual(L.avisosDe(bh, agora, lista).length, 1);
   const dentroB = bh.B.filter((b) => L.avisosDe(b, agora, lista).length).length;
@@ -112,7 +112,7 @@ const paginas = require('./paginas');
   r = await paginas.responder('/robots.txt', base); assert.ok(r.corpo.includes('Sitemap: https://exemplo.test/sitemap.xml'));
   // texto do WhatsApp
   const wa = decodeURIComponent(paginas.waLink('Campinas - SP', lista[0], base + '/c/3509502', agora).split('text=')[1]);
-  assert.ok(/^⚠️ Aviso de chuva do INMET para Campinas - SP: Tempestade \(Perigo\)\.\n/.test(wa) && wa.endsWith('Veja no Tempo e Chuva: https://exemplo.test/c/3509502'), wa);
+  assert.ok(/^⚠️ Aviso do INMET para Campinas - SP: ⛈️ Tempestade \(Perigo\)\.\n/.test(wa) && wa.endsWith('Veja no Tempo e Chuva: https://exemplo.test/c/3509502'), wa);
 
   // push: criptografia igual ao vetor do RFC 8291 (apêndice A)
   const out = P.cifrar('When I grow up, I want to be a watermelon', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'DGv6ra1nlYgDCS1FRnbzlw', 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw');

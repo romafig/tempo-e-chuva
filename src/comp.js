@@ -359,9 +359,11 @@ class Component extends DCLogic {
     return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] + 3, +m[5]);
   }
 
-  // Só os avisos de chuva (tempestade, chuvas intensas, acumulado de chuva, granizo).
+  // Todos os avisos do INMET: chuva, tempestade, granizo, vendaval, onda de calor, baixa umidade, frio, geada...
+  // ícone do tipo de risco (aparece antes do nome do aviso)
+  iconOf(t) { return ((t) => /granizo/i.test(t) ? '🧊' : /tempestade/i.test(t) ? '⛈️' : /chuva/i.test(t) ? '🌧️' : /calor/i.test(t) ? '🌡️' : /umidade/i.test(t) ? '🏜️' : /geada|frio|decl[ií]nio/i.test(t) ? '❄️' : /costeir|ressaca/i.test(t) ? '🌊' : /tornado/i.test(t) ? '🌪️' : /vent|vendaval|ciclone/i.test(t) ? '💨' : '⚠️')(String(t || '')); }
+
   parseAlerts(j) {
-    const RAIN = /chuva|tempestade|granizo/i;
     const SEV = { 6: 1, 7: 2, 8: 3 };
     const SEVN = { 'Perigo Potencial': 1, 'Perigo': 2, 'Grande Perigo': 3 };
     const clean = (arr) => (Array.isArray(arr) ? arr : []).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -377,7 +379,7 @@ class Component extends DCLogic {
     [Object.values(best)].forEach((list) => {
       list.forEach((a) => {
         if (!a || seen[a.id] || a.encerrado) return;
-        if (!RAIN.test(a.descricao || '')) return;
+        if (!String(a.descricao || '').trim()) return;
         const lv = SEV[a.id_severidade] || SEVN[a.severidade];
         if (!lv) return;
         const t0 = this.parseBR(a.inicio), t1 = this.parseBR(a.fim);
@@ -386,7 +388,7 @@ class Component extends DCLogic {
         if (!ids.length) return;
         seen[a.id] = true;
         out.push({
-          id: a.id, type: String(a.descricao).trim(), sev: this.LV[lv].name, lv: lv, t0: t0, t1: t1,
+          id: a.id, type: String(a.descricao).trim(), ic: this.iconOf(a.descricao), sev: this.LV[lv].name, lv: lv, t0: t0, t1: t1,
           ids: ids, idSet: new Set(ids), risks: clean(a.riscos), tips: clean(a.instrucoes),
           poly: this.alertPoly(a.poligono)
         });
@@ -740,7 +742,7 @@ class Component extends DCLogic {
 
   /* ---------- tempo: recalcula o nível de cada município ---------- */
 
-  // t em horas, de 0 (agora) até this.H (à frente). Nível = maior aviso de chuva do INMET valendo naquele horário.
+  // t em horas, de 0 (agora) até this.H (à frente). Nível = maior aviso do INMET valendo naquele horário.
   applyTime(t, force) {
     const G = this.G;
     if (!G) return;
@@ -873,8 +875,8 @@ class Component extends DCLogic {
   waLink(lugar, a, link) {
     const L = this.LV;
     let txt;
-    if (a) txt = '⚠️ Aviso de chuva do INMET para ' + lugar + ': ' + a.type + ' (' + L[a.lv].name + ').\n' + this.fmtRange(a) + ' (horário de Brasília).\n' + L[a.lv].action + ': ' + L[a.lv].short;
-    else txt = 'Avisos de chuva do INMET para ' + lugar + ': nenhum aviso de chuva agora.';
+    if (a) txt = '⚠️ Aviso do INMET para ' + lugar + ': ' + a.ic + ' ' + a.type + ' (' + L[a.lv].name + ').\n' + this.fmtRange(a) + ' (horário de Brasília).\n' + L[a.lv].action + ': ' + L[a.lv].short;
+    else txt = 'Avisos do INMET para ' + lugar + ': nenhum aviso agora.';
     if (link) txt += '\n\nVeja no Tempo e Chuva: ' + link;
     return 'https://wa.me/?text=' + encodeURIComponent(txt);
   }
@@ -910,7 +912,7 @@ class Component extends DCLogic {
       const r = await fetch('/api/push/inscrever', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ inscricao: sub.toJSON(), lugar: lugar }) });
       if (!r.ok) throw new Error('http ' + r.status);
       try { localStorage.setItem('rc-push', JSON.stringify(on.concat([lugar]))); } catch (e) { /* ignore */ }
-      msg('Pronto! Avisamos neste aparelho quando o INMET publicar aviso de Perigo ou Grande Perigo de chuva para ' + nome + '.');
+      msg('Pronto! Avisamos neste aparelho quando o INMET publicar aviso de Perigo ou Grande Perigo (chuva, temporal, granizo, calor, vento ou frio) para ' + nome + '.');
     } catch (e) {
       msg('Não foi possível ativar o alerta agora. Tente de novo mais tarde.');
     }
@@ -920,13 +922,13 @@ class Component extends DCLogic {
     const f = this.focus, G = this.G;
     if (!G) return;
     let title, hash;
-    if (f.k === 'br') { title = 'Avisos de chuva no Brasil'; hash = ''; }
-    else if (f.k === 'uf') { title = 'Avisos de chuva em ' + this.UF[f.id][1]; hash = '#e=' + this.UF[f.id][0]; }
+    if (f.k === 'br') { title = 'Avisos do tempo no Brasil'; hash = ''; }
+    else if (f.k === 'uf') { title = 'Avisos do tempo em ' + this.UF[f.id][1]; hash = '#e=' + this.UF[f.id][0]; }
     else {
       const m = G.byId[f.id], bid = this.state.bairroId;
       const bz = bid && bid.slice(0, 7) === m.id && m.bById ? m.bById[bid] : null;
-      if (bz) { title = 'Avisos de chuva em ' + bz.name + ', ' + m.name + ' - ' + this.UF[m.uf][0]; hash = '#b=' + bz.id; }
-      else { title = 'Avisos de chuva em ' + m.name + ', ' + this.UF[m.uf][0]; hash = '#c=' + m.id; }
+      if (bz) { title = 'Avisos do tempo em ' + bz.name + ', ' + m.name + ' - ' + this.UF[m.uf][0]; hash = '#b=' + bz.id; }
+      else { title = 'Avisos do tempo em ' + m.name + ', ' + this.UF[m.uf][0]; hash = '#c=' + m.id; }
     }
     const base = typeof location !== 'undefined' ? location.href.split('#')[0] : '';
     const url = this.linkOf(f) || base + hash;
@@ -1920,12 +1922,12 @@ class Component extends DCLogic {
     const a = m.al && m.al[0];
     if (!a) return null;
     return {
-      type: a.type, when: this.fmtRange(a), risks: a.risks.join(' '), tips: a.tips,
-      others: m.al.slice(1).map((o) => ({ name: o.type, level: this.LV[o.lv].name, bg: this.LV[o.lv].bg, fg: this.LV[o.lv].fg, when: this.fmtRange(o), a: o }))
+      type: a.ic + ' ' + a.type, when: this.fmtRange(a), risks: a.risks.join(' '), tips: a.tips,
+      others: m.al.slice(1).map((o) => ({ name: o.ic + ' ' + o.type, level: this.LV[o.lv].name, bg: this.LV[o.lv].bg, fg: this.LV[o.lv].fg, when: this.fmtRange(o), a: o }))
     };
   }
 
-  // próximo aviso de chuva que ainda vai começar para o município (ou bairro)
+  // próximo aviso que ainda vai começar para o município (ou bairro)
   nextAlert(x) {
     const T = this.now + (this.state.t || 0) * 3600000;
     const id = x.mun ? x.mun.id : x.id;
@@ -2109,8 +2111,8 @@ class Component extends DCLogic {
         v.tName = x.name; v.tUF = this.UF[m.uf][0]; v.tState = hb ? this.kindOf(hb.k).of + m.name : this.UF[m.uf][1];
         v.tBg = LV[x.lv].bg; v.tFg = LV[x.lv].fg; v.tLevel = LV[x.lv].name;
         const nx = inf ? null : this.nextAlert(x);
-        v.tType = inf ? inf.type : !this.alerts ? 'Avisos do INMET indisponíveis' : 'Nenhum aviso de chuva neste horário';
-        v.tWhen = inf ? inf.when : nx ? 'Próximo: ' + nx.type + ' (' + nx.sev + '), ' + this.dayName(nx.t0) + ' às ' + this.hhmm(nx.t0) : '';
+        v.tType = inf ? inf.type : !this.alerts ? 'Avisos do INMET indisponíveis' : 'Nenhum aviso neste horário';
+        v.tWhen = inf ? inf.when : nx ? 'Próximo: ' + nx.ic + ' ' + nx.type + ' (' + nx.sev + '), ' + this.dayName(nx.t0) + ' às ' + this.hhmm(nx.t0) : '';
       } else {
         v.tipUF = true;
         const u = st.uf[m.uf];
@@ -2139,7 +2141,7 @@ class Component extends DCLogic {
         const n = mc.B.length, al = mc.B.filter((b) => b.lv > 0).length;
         v.cHasB = true;
         const kd = this.kindOf(mc.B[0].k);
-        v.cBLine = this.fmt(al) + ' de ' + this.fmt(n) + ' ' + kd.many + ' com aviso de chuva. Aproxime o mapa ou busque ' + (kd.many === 'bairros' ? 'seu bairro' : 'pelo nome') + ' para ver o detalhe.';
+        v.cBLine = this.fmt(al) + ' de ' + this.fmt(n) + ' ' + kd.many + ' com aviso do INMET. Aproxime o mapa ou busque ' + (kd.many === 'bairros' ? 'seu bairro' : 'pelo nome') + ' para ver o detalhe.';
       }
       v.cHasAlert = !!inf; v.cNoAlert = !inf;
       const lugarNome = (bz ? bz.name + ', ' : '') + mc.name + ' - ' + this.UF[mc.uf][0];
@@ -2163,9 +2165,9 @@ class Component extends DCLogic {
       const nx = inf ? null : this.nextAlert(m);
       v.cNoAlertText = !this.alerts
         ? (s.aStatus === 'loading' ? 'Buscando os avisos do INMET…' : 'Não foi possível buscar os avisos do INMET agora.')
-        : 'Nenhum aviso de chuva do INMET para ' + (bz ? 'este bairro' : 'esta cidade') + (s.t > 0.05 ? ' neste horário.' : ' agora.');
+        : 'Nenhum aviso do INMET para ' + (bz ? 'este bairro' : 'esta cidade') + (s.t > 0.05 ? ' neste horário.' : ' agora.');
       v.cHasNext = !!nx;
-      if (nx) { v.cNext = nx.type + ' · ' + nx.sev; v.cNextWhen = this.fmtRange(nx); v.cNextBg = LV[nx.lv].bg; v.cNextFg = LV[nx.lv].fg; }
+      if (nx) { v.cNext = nx.ic + ' ' + nx.type + ' · ' + nx.sev; v.cNextWhen = this.fmtRange(nx); v.cNextBg = LV[nx.lv].bg; v.cNextFg = LV[nx.lv].fg; }
 
       // chuva medida pelos pluviômetros do CEMADEN
       const gf = this.gaugesFor(m);
@@ -2213,7 +2215,7 @@ class Component extends DCLogic {
       const al = u.tot - u.c[0];
       v.uName = br ? 'Brasil' : this.UF[code][1]; v.uUF = br ? 'BR' : this.UF[code][0];
       v.uKind = br ? 'País inteiro' : 'Estado';
-      v.uNoneText = br ? 'Nenhum aviso de chuva ativo no Brasil neste horário.' : 'Nenhum aviso ativo neste estado agora.';
+      v.uNoneText = br ? 'Nenhum aviso ativo no Brasil neste horário.' : 'Nenhum aviso ativo neste estado agora.';
       v.uPct = Math.round(al / u.tot * 100) + '%';
       v.uLine = this.fmt(al) + ' de ' + this.fmt(u.tot) + ' municípios com aviso';
       v.uSegs = [1, 2, 3].map((l) => ({ name: LV[l].name, n: this.fmt(u.c[l]), bg: LV[l].bg, w: (u.c[l] / u.tot * 100).toFixed(2) + '%' }));
@@ -2239,7 +2241,7 @@ class Component extends DCLogic {
     v.tlTicks = (tm < 0 ? [(tm + ' h').replace('-', '−'), 'agora'] : ['agora']).concat(['+24 h', '+48 h', '+72 h']);
     v.tlAria = tm < 0 ? 'Horário do mapa, de ' + (-tm) + ' horas atrás até 72 horas à frente, horário de Brasília' : 'Horário do mapa, de agora até 72 horas à frente, horário de Brasília';
     v.showLiveBtn = !live;
-    v.sumTitle = live ? 'Avisos de chuva do INMET agora' : 'Avisos de chuva do INMET · ' + when;
+    v.sumTitle = live ? 'Avisos do INMET agora' : 'Avisos do INMET · ' + when;
     v.featTitle = live ? 'Em destaque agora' : 'Em destaque · ' + when;
     v.aFail = s.aStatus === 'err' || s.aStatus === 'stale';
     v.aFailText = s.aStatus === 'stale'
@@ -2265,7 +2267,7 @@ class Component extends DCLogic {
       const fu = s.focus, u = fu.k === 'uf' ? G.stats.uf[fu.id] : G.stats;
       const nome = fu.k === 'uf' ? this.UF[fu.id][1] : 'Brasil';
       const lk = this.linkOf(fu);
-      const txt = 'Avisos de chuva do INMET em ' + nome + ': ' + this.fmt(u.tot - u.c[0]) + ' de ' + this.fmt(u.tot) + ' municípios com aviso agora (Grande Perigo: ' + this.fmt(u.c[3]) + ', Perigo: ' + this.fmt(u.c[2]) + ', Perigo Potencial: ' + this.fmt(u.c[1]) + ').' + (lk ? '\n\nVeja no Tempo e Chuva: ' + lk : '');
+      const txt = 'Avisos do INMET em ' + nome + ': ' + this.fmt(u.tot - u.c[0]) + ' de ' + this.fmt(u.tot) + ' municípios com aviso agora (Grande Perigo: ' + this.fmt(u.c[3]) + ', Perigo: ' + this.fmt(u.c[2]) + ', Perigo Potencial: ' + this.fmt(u.c[1]) + ').' + (lk ? '\n\nVeja no Tempo e Chuva: ' + lk : '');
       v.waUrl = 'https://wa.me/?text=' + encodeURIComponent(txt);
     }
     if (!v.waUrl) v.waUrl = 'https://wa.me/';

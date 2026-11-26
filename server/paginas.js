@@ -81,8 +81,8 @@ const WA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentCol
 
 function waLink(lugar, a, link, agora) {
   let t;
-  if (a) t = '⚠️ Aviso de chuva do INMET para ' + lugar + ': ' + a.tipo + ' (' + L.LV[a.lv].name + ').\n' + L.periodo(a, agora) + ' (horário de Brasília).\n' + L.LV[a.lv].action + ': ' + L.LV[a.lv].short;
-  else t = 'Avisos de chuva do INMET para ' + lugar + ': nenhum aviso de chuva agora.';
+  if (a) t = '⚠️ Aviso do INMET para ' + lugar + ': ' + a.ic + ' ' + a.tipo + ' (' + L.LV[a.lv].name + ').\n' + L.periodo(a, agora) + ' (horário de Brasília).\n' + L.LV[a.lv].action + ': ' + L.LV[a.lv].short;
+  else t = 'Avisos do INMET para ' + lugar + ': nenhum aviso agora.';
   return 'https://wa.me/?text=' + encodeURIComponent(t + '\n\nVeja no Tempo e Chuva: ' + link);
 }
 
@@ -99,7 +99,7 @@ if(l.indexOf(lugar)>=0){if(sub)await fetch('/api/push/cancelar',{method:'POST',h
 var p=await Notification.requestPermission();if(p!=='granted'){m.textContent='As notificações estão bloqueadas no navegador. Libere nas configurações do site para receber alertas.';return;}
 if(!sub){var k=await (await fetch('/api/push/chave')).json();var s=atob(k.chave.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((k.chave.length+3)%4));sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(s,function(c){return c.charCodeAt(0)})});}
 var r=await fetch('/api/push/inscrever',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inscricao:sub.toJSON(),lugar:lugar})});if(!r.ok)throw 0;
-l.push(lugar);salva(l);rot();m.textContent='Pronto! Avisamos neste aparelho quando o INMET publicar aviso de Perigo ou Grande Perigo de chuva para '+nome+'.';}
+l.push(lugar);salva(l);rot();m.textContent='Pronto! Avisamos neste aparelho quando o INMET publicar aviso de Perigo ou Grande Perigo (chuva, temporal, granizo, calor, vento ou frio) para '+nome+'.';}
 catch(e){m.textContent='Não foi possível ativar o alerta agora. Tente de novo mais tarde.';}});})();`;
 
 const origem = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
@@ -127,7 +127,7 @@ function migalhas(base, itens) {
 function blocoAvisos(lugarNome, lista, link, agora) {
   if (!lista.length) return '';
   return lista.map((a, i) => '<div class="card"><span class="pill" style="background:' + L.LV[a.lv].bg + ';color:' + L.LV[a.lv].fg + '">' + esc(L.LV[a.lv].name) + '</span>' +
-    '<dl style="margin:10px 0 0"><dt>Aviso</dt><dd><strong>' + esc(a.tipo) + '</strong></dd><dt>Vale para</dt><dd>' + esc(L.periodo(a, agora)) + ' (horário de Brasília)</dd>' +
+    '<dl style="margin:10px 0 0"><dt>Aviso</dt><dd><strong>' + a.ic + ' ' + esc(a.tipo) + '</strong></dd><dt>Vale para</dt><dd>' + esc(L.periodo(a, agora)) + ' (horário de Brasília)</dd>' +
     (a.riscos ? '<dt>Riscos</dt><dd>' + esc(a.riscos) + '</dd>' : '') + '</dl>' +
     (i === 0 && a.instrucoes.length ? '<div class="muted">O que fazer</div><ul class="tips">' + a.instrucoes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
     '<a class="btn wa" href="' + esc(waLink(lugarNome, a, link, agora)) + '" target="_blank" rel="noopener">' + WA_SVG + 'Enviar este aviso no WhatsApp</a></div>').join('');
@@ -147,13 +147,23 @@ function blocoPrevisao(pv, nome) {
   return '<h2>Previsão do INMET para hoje</h2><div class="prev">' + hoje + '</div>' + (dias ? '<h2>Próximos dias</h2><div class="prev">' + dias + '</div>' : '');
 }
 
+// pergunta de calor/tempo seco: só entra quando o INMET tem aviso desse tipo (agora ou nas próximas 72 h)
+function calorTexto(em, at, prox, agora) {
+  const quente = (a) => /calor|umidade/i.test(a.tipo);
+  const a = at.find(quente), p = prox.find(quente);
+  if (!a && !p) return null;
+  const x = a || p;
+  return ['Tem alerta de calor ' + em + '?', (a ? 'Sim. O INMET tem aviso de ' + x.tipo.toLowerCase() + ' (' + L.LV[x.lv].name + ') valendo agora: ' : 'Há aviso de ' + x.tipo.toLowerCase() + ' (' + L.LV[x.lv].name + ') do INMET a partir de ' + L.dia(x.t0, agora) + ', ' + L.hhmm(x.t0) + ': ') +
+    L.periodo(x, agora).replace(/^./, (c) => c.toLowerCase()) + '. Beba água, evite sol forte entre 10h e 16h e cuide de crianças, idosos e animais.'];
+}
+
 function resumoTexto(nome, at, prox, agora) {
   if (at.length) {
     const a = at[0];
     return 'Sim, há aviso de ' + a.tipo.toLowerCase() + ' (' + L.LV[a.lv].name + ') do INMET para ' + nome + ': ' + L.periodo(a, agora).replace(/^./, (c) => c.toLowerCase()) + '.';
   }
-  if (prox.length) return 'Não há aviso de chuva do INMET valendo agora para ' + nome + ', mas há aviso de ' + prox[0].tipo.toLowerCase() + ' a partir de ' + L.dia(prox[0].t0, agora) + ', ' + L.hhmm(prox[0].t0) + '.';
-  return 'Não há aviso de chuva do INMET para ' + nome + ' agora. Veja a previsão abaixo.';
+  if (prox.length) return 'Não há aviso do INMET valendo agora para ' + nome + ', mas há aviso de ' + prox[0].tipo.toLowerCase() + ' a partir de ' + L.dia(prox[0].t0, agora) + ', ' + L.hhmm(prox[0].t0) + '.';
+  return 'Não há aviso do INMET para ' + nome + ' agora. Veja a previsão abaixo.';
 }
 
 function botaoPush(lugar, nome, rotulo) {
@@ -220,6 +230,7 @@ function blocoFaq(itens) {
 // perguntas de uma cidade ou bairro, com as respostas montadas dos dados de agora
 function faqLugar(nome, ap, med, fx, pv, at, prox, agora, estadoTxt, emNome) {
   const em = emNome || 'em ' + nome;
+  const atC = at.filter((a) => a.chuva);
   const faixa = fx && fx.min != null ? 'mínima de ' + fx.min + '° e máxima de ' + fx.max + '°' : '';
   const partes = pv && pv[0] ? (pv[0].todo ? [Object.assign({ p: 'O dia' }, pv[0].todo)] : pv[0].partes) : [];
   const hoje = partes.length ? partes.map((p) => p.p + ': ' + String(p.resumo).replace(/\.$/, '').toLowerCase()).join('. ') + '.' : '';
@@ -227,9 +238,10 @@ function faqLugar(nome, ap, med, fx, pv, at, prox, agora, estadoTxt, emNome) {
     ['Quantos graus está fazendo ' + em + ' agora?', med ? 'Agora faz ' + agoraTexto(med) + '.' + (faixa ? ' A previsão do INMET para hoje é de ' + faixa + '.' : '')
       : faixa ? 'Não há estação de medição a menos de ' + T.MAX_KM + ' km. A previsão do INMET para hoje ' + em + ' é de ' + faixa + '.' : ''],
     ['Qual a previsão do tempo para hoje ' + em + (ap ? ' (' + ap + ')' : '') + '?', hoje ? hoje + (faixa ? ' Temperatura: ' + faixa + '.' : '') + ' Fonte: INMET.' : ''],
-    ['Vai chover ' + em + ' hoje?', resumoTexto(nome, at, prox, agora)],
+    ['Vai chover ' + em + ' hoje?', resumoTexto(nome, at.filter((a) => a.chuva), prox.filter((a) => a.chuva), agora)],
+    calorTexto(em, at, prox, agora),
     ['Como vai estar o tempo amanhã ' + em + '?', pv && pv[1] ? (pv[1].dia ? pv[1].dia + ': ' : 'Amanhã: ') + diaTexto(pv[1]) + '. Fonte: INMET.' : ''],
-    ['Tem alerta de temporal ' + em + '?', at.length ? 'Sim. O INMET tem aviso de ' + at[0].tipo.toLowerCase() + ' (' + L.LV[at[0].lv].name + ') valendo agora. ' + L.LV[at[0].lv].short
+    ['Tem alerta de temporal ' + em + '?', atC.length ? 'Sim. O INMET tem aviso de ' + atC[0].tipo.toLowerCase() + ' (' + L.LV[atC[0].lv].name + ') valendo agora. ' + L.LV[atC[0].lv].short
       : 'Não há alerta de temporal do INMET valendo agora ' + em + '. Ative o alerta nesta página para ser avisado quando houver aviso de Perigo ou Grande Perigo.'],
     estadoTxt ? ['Onde vejo o tempo ' + estadoTxt + '?', 'Na página do Tempo e Chuva de cada estado estão a temperatura medida agora nos aeroportos, os avisos do INMET em todas as cidades e o mapa ao vivo.'] : null
   ]);
@@ -256,7 +268,7 @@ async function paginaCidade(m, base, av) {
   const fx = hojeFaixa(pv), ap = APELIDO[m.id];
   const bc = migalhas(base, [['Início', '/'], ['Tempo no Brasil', '/chuva'], [m.estado, '/chuva/' + m.sigla.toLowerCase()], [m.nome, m.url]]);
   let corpo = bc.html + '<h1>Tempo em ' + esc(m.nome) + ' hoje</h1>' +
-    '<p class="sub">Temperatura agora, previsão do tempo e avisos de chuva para ' + esc(nome) + (ap ? ', ' + esc(ap) : '') + (av.coletadoEm ? '. Atualizado às ' + L.hhmm(Date.parse(av.coletadoEm)) + ' (horário de Brasília)' : '') + '.</p>' +
+    '<p class="sub">Temperatura agora, previsão do tempo e avisos do INMET (chuva, calor, vento) para ' + esc(nome) + (ap ? ', ' + esc(ap) : '') + (av.coletadoEm ? '. Atualizado às ' + L.hhmm(Date.parse(av.coletadoEm)) + ' (horário de Brasília)' : '') + '.</p>' +
     blocoAgora(med, fx, m.nome) +
     '<h2>Vai chover em ' + esc(m.nome) + ' hoje?</h2>' +
     '<div class="box" style="background:' + V.bg + ';color:' + V.fg + '"><div class="lvl">' + esc(V.name) + '</div><div class="act">' + esc(V.action) + '</div><div>' + esc(resumoTexto(m.nome, at, prox, agora)) + '</div></div>';
@@ -265,13 +277,13 @@ async function paginaCidade(m, base, av) {
   if (!at.length) corpo += '<div class="row"><a class="btn wa" href="' + esc(waLink(lugarNome, null, link, agora)) + '" target="_blank" rel="noopener">' + WA_SVG + 'Enviar no WhatsApp</a></div>';
   corpo += '<div class="row"><a class="btn map" href="/#c=' + m.id + '">Ver ' + esc(m.nome) + ' no mapa</a></div>';
   corpo += botaoPush(m.id, m.nome, 'Receber alerta de temporal em ' + m.nome);
-  if (prox.length) corpo += '<h2>Próximos avisos</h2>' + prox.slice(0, 5).map((a) => '<div class="card"><span class="pill" style="background:' + L.LV[a.lv].bg + ';color:' + L.LV[a.lv].fg + '">' + esc(L.LV[a.lv].name) + '</span> <strong>' + esc(a.tipo) + '</strong><div class="muted">' + esc(L.periodo(a, agora)) + '</div></div>').join('');
+  if (prox.length) corpo += '<h2>Próximos avisos</h2>' + prox.slice(0, 5).map((a) => '<div class="card"><span class="pill" style="background:' + L.LV[a.lv].bg + ';color:' + L.LV[a.lv].fg + '">' + esc(L.LV[a.lv].name) + '</span> <strong>' + a.ic + ' ' + esc(a.tipo) + '</strong><div class="muted">' + esc(L.periodo(a, agora)) + '</div></div>').join('');
   corpo += blocoPrevisao(pv, m.nome);
   if (m.B && m.B.length) {
     const kd = L.KIND[m.B[0].k] || L.KIND.b;
     const B = m.B.map((b) => ({ b: b, lv: nivelDe(b, agora, at.length ? at : av.lista) }));
     const com = B.filter((x) => x.lv > 0).length;
-    corpo += '<h2>Avisos por ' + kd.one + '</h2><p class="muted">' + fmt(com) + ' de ' + fmt(B.length) + ' ' + kd.many + ' de ' + esc(m.nome) + ' com aviso de chuva agora. Toque no ' + kd.one + ' para ver o detalhe.</p>' +
+    corpo += '<h2>Avisos por ' + kd.one + '</h2><p class="muted">' + fmt(com) + ' de ' + fmt(B.length) + ' ' + kd.many + ' de ' + esc(m.nome) + ' com aviso do INMET agora. Toque no ' + kd.one + ' para ver o detalhe.</p>' +
       '<ul class="grid">' + B.map((x) => '<li><span class="dot" style="background:' + L.LV[x.lv].bg + '" aria-hidden="true"></span><a href="' + esc(x.b.url) + '">' + esc(x.b.nome) + '</a></li>').join('') + '</ul>';
   }
   // outras cidades do estado com aviso (ajuda a navegar e a encontrar a cidade vizinha)
@@ -300,7 +312,7 @@ async function paginaBairro(b, base, av) {
   const fx = hojeFaixa(pv);
   const bc = migalhas(base, [['Início', '/'], [m.estado, '/chuva/' + m.sigla.toLowerCase()], [m.nome, m.url], [b.nome, b.url]]);
   let corpo = bc.html + '<h1>Tempo ' + art[0] + ' ' + esc(b.nome) + ', ' + esc(m.nome) + '</h1>' +
-    '<p class="sub">' + art[1] + ' ' + esc(b.nome) + ', ' + esc(m.nome) + ' (' + m.sigla + '). Temperatura agora, previsão e avisos de chuva do INMET' + (av.coletadoEm ? ', atualizados às ' + L.hhmm(Date.parse(av.coletadoEm)) + ' (horário de Brasília)' : '') + '.</p>' +
+    '<p class="sub">' + art[1] + ' ' + esc(b.nome) + ', ' + esc(m.nome) + ' (' + m.sigla + '). Temperatura agora, previsão e avisos do INMET' + (av.coletadoEm ? ', atualizados às ' + L.hhmm(Date.parse(av.coletadoEm)) + ' (horário de Brasília)' : '') + '.</p>' +
     blocoAgora(med, fx, b.nome) +
     '<h2>Vai chover ' + art[0] + ' ' + esc(b.nome) + ' hoje?</h2>' +
     '<div class="box" style="background:' + V.bg + ';color:' + V.fg + '"><div class="lvl">' + esc(V.name) + '</div><div class="act">' + esc(V.action) + '</div><div>' + esc(resumoTexto(b.nome, at, prox, agora)) + '</div></div>';
@@ -308,7 +320,7 @@ async function paginaBairro(b, base, av) {
   if (!at.length) corpo += '<div class="row"><a class="btn wa" href="' + esc(waLink(lugarNome, null, link, agora)) + '" target="_blank" rel="noopener">' + WA_SVG + 'Enviar no WhatsApp</a></div>';
   corpo += '<div class="row"><a class="btn map" href="/#b=' + b.id + '">Ver ' + esc(b.nome) + ' no mapa</a><a class="btn" href="' + esc(m.url) + '">Avisos de ' + esc(m.nome) + '</a></div>';
   corpo += botaoPush(b.id, b.nome, 'Receber alerta de temporal ' + art[0] + ' ' + b.nome);
-  if (prox.length) corpo += '<h2>Próximos avisos</h2>' + prox.slice(0, 5).map((a) => '<div class="card"><span class="pill" style="background:' + L.LV[a.lv].bg + ';color:' + L.LV[a.lv].fg + '">' + esc(L.LV[a.lv].name) + '</span> <strong>' + esc(a.tipo) + '</strong><div class="muted">' + esc(L.periodo(a, agora)) + '</div></div>').join('');
+  if (prox.length) corpo += '<h2>Próximos avisos</h2>' + prox.slice(0, 5).map((a) => '<div class="card"><span class="pill" style="background:' + L.LV[a.lv].bg + ';color:' + L.LV[a.lv].fg + '">' + esc(L.LV[a.lv].name) + '</span> <strong>' + a.ic + ' ' + esc(a.tipo) + '</strong><div class="muted">' + esc(L.periodo(a, agora)) + '</div></div>').join('');
   corpo += blocoPrevisao(pv, m.nome);
   corpo += '<p class="muted">A previsão do INMET é para o município de ' + esc(m.nome) + '. O aviso vale para o ' + (L.KIND[b.k] || L.KIND.b).one + ' quando a área do aviso do INMET cobre o ' + (L.KIND[b.k] || L.KIND.b).one + '.</p>';
   const viz = m.B.filter((x) => x !== b).slice(0, 400);
@@ -352,9 +364,9 @@ async function paginaEstado(sigla, base, av) {
     .sort((a, b) => b.x.temp - a.x.temp);
   const nomeDe = (y) => (y.m ? y.m.nome : T.onde(y.x));
   const bc = migalhas(base, [['Início', '/'], ['Tempo no Brasil', '/chuva'], [estado, url]]);
-  const txt = 'Avisos de chuva do INMET ' + no + ': ' + fmt(com) + ' de ' + fmt(C.length) + ' municípios com aviso agora (Grande Perigo: ' + fmt(c[3]) + ', Perigo: ' + fmt(c[2]) + ', Perigo Potencial: ' + fmt(c[1]) + ').';
+  const txt = 'Avisos do INMET ' + no + ': ' + fmt(com) + ' de ' + fmt(C.length) + ' municípios com aviso agora (Grande Perigo: ' + fmt(c[3]) + ', Perigo: ' + fmt(c[2]) + ', Perigo Potencial: ' + fmt(c[1]) + ').';
   const faixaEst = meds.length ? (meds.length > 1 && meds[0].x.temp !== meds[meds.length - 1].x.temp ? 'de ' + meds[meds.length - 1].x.temp + '° a ' + meds[0].x.temp + '°' : meds[0].x.temp + '°') : '';
-  let corpo = bc.html + '<h1>Tempo ' + esc(no) + ' hoje</h1><p class="sub">Temperatura agora, previsão do tempo e avisos de chuva nas ' + fmt(C.length) + ' cidades ' + esc(de) + '.</p>';
+  let corpo = bc.html + '<h1>Tempo ' + esc(no) + ' hoje</h1><p class="sub">Temperatura agora, previsão do tempo e avisos do INMET nas ' + fmt(C.length) + ' cidades ' + esc(de) + '.</p>';
   if (cap) corpo += blocoAgora(medCap, fxCap, cap.nome + ', a capital') + '<div class="row"><a class="btn" href="' + esc(cap.url) + '">Tempo em ' + esc(cap.nome) + '</a></div>';
   if (meds.length) corpo += '<h2>Quantos graus ' + esc(no) + ' agora</h2><p class="muted">Temperatura medida na última hora nas estações dos aeroportos ' + esc(de) + ', da mais quente para a mais fria.</p><ul class="temps">' + meds.map((y) => linhaTemp(y.x, y.m)).join('') + '</ul>';
   corpo += '<h2>Vai chover ' + esc(no) + ' hoje?</h2><p>' + esc(txt) + '</p>' +
@@ -369,12 +381,12 @@ async function paginaEstado(sigla, base, av) {
       : meds.length ? 'Agora ' + no + ' as estações dos aeroportos marcam ' + faixaEst + '. A mais quente é ' + nomeDe(meds[0]) + ', com ' + meds[0].x.temp + '°C' +
       (meds.length > 1 ? ', e a mais fria é ' + nomeDe(ult) + ', com ' + ult.x.temp + '°C' : '') + ' (medição das ' + L.hhmm(meds[0].x.t) + ').' : ''],
     cap ? ['Qual o tempo em ' + cap.nome + ' hoje?', (medCap ? 'Agora faz ' + agoraTexto(medCap) + '. ' : '') + (fxCap && fxCap.min != null ? 'Hoje: mínima de ' + fxCap.min + '° e máxima de ' + fxCap.max + '°' + (fxCap.resumo ? ', ' + fxCap.resumo.toLowerCase() : '') + '. Fonte: INMET.' : '')] : null,
-    ['Vai chover ' + no + ' hoje?', com ? 'Há aviso de chuva do INMET para ' + fmt(com) + ' dos ' + fmt(C.length) + ' municípios ' + de + ' agora: ' + fmt(c[3]) + ' em Grande Perigo, ' + fmt(c[2]) + ' em Perigo e ' + fmt(c[1]) + ' em Perigo Potencial.' : 'Não há aviso de chuva do INMET valendo agora ' + no + '.'],
+    ['Tem aviso do tempo ' + no + ' hoje?', com ? 'Há aviso do INMET para ' + fmt(com) + ' dos ' + fmt(C.length) + ' municípios ' + de + ' agora: ' + fmt(c[3]) + ' em Grande Perigo, ' + fmt(c[2]) + ' em Perigo e ' + fmt(c[1]) + ' em Perigo Potencial.' : 'Não há aviso do INMET valendo agora ' + no + '.'],
     ['Como saber o tempo na minha cidade ' + no + '?', 'Escolha a cidade na lista desta página. Cada cidade tem temperatura, previsão do INMET para 5 dias, avisos por bairro e alerta no celular.']
   ]);
   corpo += fq.html;
   corpo += '<h2>Todas as cidades ' + esc(de) + '</h2><ul class="grid">' + C.map((x) => '<li><a href="' + esc(x.m.url) + '">' + esc(x.m.nome) + '</a></li>').join('') + '</ul>';
-  const desc = (faixaEst ? 'Agora ' + no + ': ' + faixaEst + ' nos aeroportos' + (medCap && cap ? ', ' + medCap.temp + '°C em ' + cap.nome : '') + '. ' : '') + 'Avisos de chuva do INMET em ' + fmt(com) + ' de ' + fmt(C.length) + ' cidades. Previsão por cidade e bairro.';
+  const desc = (faixaEst ? 'Agora ' + no + ': ' + faixaEst + ' nos aeroportos' + (medCap && cap ? ', ' + medCap.temp + '°C em ' + cap.nome : '') + '. ' : '') + 'Avisos do INMET em ' + fmt(com) + ' de ' + fmt(C.length) + ' cidades. Previsão por cidade e bairro.';
   return pagina({
     title: 'Tempo ' + no + ' hoje' + (medCap && cap ? ': ' + medCap.temp + '°C em ' + cap.nome : '') + ', temperatura e chuva | Tempo e Chuva', desc: desc, canonical: link, corpo: corpo, css: CSS_TEMPO,
     jsonld: { '@context': 'https://schema.org', '@graph': [bc.ld, fq.ld, { '@type': 'WebPage', name: 'Tempo ' + no + ' hoje', url: link, dateModified: av.coletadoEm || undefined, inLanguage: 'pt-BR', about: { '@type': 'State', name: estado } }] }
@@ -391,13 +403,13 @@ async function paginaBrasil(base, av) {
   const caps = (await Promise.all(Object.keys(CAPITAL).map(async (s) => { const m = G.byId[CAPITAL[s]]; return m ? { m: m, med: await T.perto(m.c) } : null; })))
     .filter((x) => x && x.med).sort((a, b) => b.med.temp - a.med.temp);
   const bc = migalhas(base, [['Início', '/'], ['Tempo no Brasil', '/chuva']]);
-  let corpo = bc.html + '<h1>Previsão do tempo hoje no Brasil</h1><p class="sub">Temperatura agora nas capitais e avisos de chuva do INMET em todos os estados, cidades e bairros.</p>';
+  let corpo = bc.html + '<h1>Previsão do tempo hoje no Brasil</h1><p class="sub">Temperatura agora nas capitais e avisos do INMET (chuva, calor, vento, frio) em todos os estados, cidades e bairros.</p>';
   if (caps.length) corpo += '<h2>Quantos graus nas capitais agora</h2><ul class="temps">' + caps.map((y) => linhaTemp(y.med, y.m)).join('') + '</ul>';
   corpo += '<h2>Tempo por estado</h2><ul class="grid">' + ufs.map((u) => { const al = u.tot - u.c[0]; const lv = u.c[3] ? 3 : u.c[2] ? 2 : u.c[1] ? 1 : 0; return '<li><span class="dot" style="background:' + L.LV[lv].bg + '" aria-hidden="true"></span><a href="/chuva/' + u.s + '">' + esc(u.nome) + '</a> <span class="muted">' + fmt(al) + ' com aviso</span></li>'; }).join('') + '</ul>';
   const q = caps.length > 1 ? caps[0] : null, f = caps.length > 1 ? caps[caps.length - 1] : null;
   const fq = blocoFaq([
     q ? ['Qual a capital mais quente agora?', q.m.nome + ' (' + q.m.sigla + '), com ' + q.med.temp + '°C medidos às ' + L.hhmm(q.med.t) + '. A mais fria é ' + f.m.nome + ' (' + f.m.sigla + '), com ' + f.med.temp + '°C.'] : null,
-    ['Onde ver a previsão do tempo da minha cidade?', 'Escolha o estado e depois a cidade. Cada página mostra a temperatura medida agora, a previsão do INMET para 5 dias, os avisos de chuva por bairro e o mapa ao vivo.'],
+    ['Onde ver a previsão do tempo da minha cidade?', 'Escolha o estado e depois a cidade. Cada página mostra a temperatura medida agora, a previsão do INMET para 5 dias, os avisos do INMET por bairro e o mapa ao vivo.'],
     ['De onde vêm os dados?', 'Avisos e previsão do Instituto Nacional de Meteorologia (INMET), pluviômetros e alertas do CEMADEN, nível dos rios da ANA e temperatura medida nas estações dos aeroportos (METAR). Tudo atualizado a cada minuto.']
   ]);
   corpo += fq.html;
