@@ -61,6 +61,25 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepStrictEqual(vivo, { agora: 2, hora: 2, hoje: 2 }, 'contador ao vivo conta pessoas, não cliques');
   console.log('contador ao vivo ok:', JSON.stringify(vivo));
 
+  // online agora e ficha do visitante: tela, idioma, cliques, o que abriu no mapa, CNPJ consultado
+  await pedir(porta, 'POST', '/api/v', { e: 'view', p: '/chuva/mg/belo-horizonte', r: '', v: 'ghi789', sw: 412, sh: 915, lg: 'pt-BR', tz: 'America/Sao_Paulo' }, O);
+  await pedir(porta, 'POST', '/api/v', { e: 'clk', k: 'Ativar alertas <script>', h: '', v: 'ghi789', p: '/chuva/mg/belo-horizonte' }, O);
+  await pedir(porta, 'POST', '/api/v', { e: 'clk', k: 'Abriu Contagem - MG', x: 'mapa', v: 'ghi789', p: '/' }, O);
+  await pedir(porta, 'POST', '/api/v', { e: 'pulse', v: 'ghi789', p: '/' }, O);
+  V.registrarServidor({ headers: { 'x-vid': 'ghi789', 'user-agent': 'Mozilla/5.0 (iPhone)' }, socket: { remoteAddress: '127.0.0.1' } }, { ev: 'cnpj', cnpj: '11222333000181', emp: 'Escola Teste', cnae: 'Educação', tot: 12 });
+  await esperar(1700);
+  const OL = require('./online');
+  const on = OL.online();
+  const pg = on.agora.find((f) => f.id === 'ghi789');
+  assert.ok(pg && pg.tela === '412×915' && pg.lg === 'pt-BR' && pg.tz === 'America/Sao_Paulo' && pg.cliques === 2, 'ficha com tela, idioma, fuso e cliques');
+  assert.ok(pg.trilha.some((p) => p.tipo === 'mapa' && /Contagem/.test(p.txt)) && pg.trilha.some((p) => p.tipo === 'cnpj') && pg.cnpjs[0].emp === 'Escola Teste');
+  const mi = OL.miolo('/c');
+  assert.ok(mi.includes('Online agora') && mi.includes('Escola Teste') && !mi.includes('<script>') && mi.includes('&lt;script&gt;'), 'bloco online escapado');
+  assert.ok(OL.telaPessoa('/c', 'ghi789').corpo.includes('Chuva em Belo Horizonte (MG)'));
+  assert.ok(/Ninguém|Nada registrado/.test(OL.telaPessoa('/c', 'naoexiste').corpo));
+  assert.strictEqual(V.resumo(1).visualizacoes, 3, 'cliques e sinais não contam como visualização');
+  console.log('online agora ok:', on.agora.length, 'no site');
+
   // anunciante
   const anuncie = await pedir(porta, 'GET', '/anuncie');
   assert.strictEqual(anuncie.status, 200); assert.ok(/peça a proposta/.test(anuncie.txt) && /api\/v/.test(anuncie.txt) && /id="pv-stage"/.test(anuncie.txt), 'página com prévia');
@@ -117,7 +136,7 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   const vis = await pedir(porta, 'GET', CAM + '/visitas?d=1', null, cookie);
   assert.ok(vis.txt.includes(e0.ip) && /iOS/.test(vis.txt));
   const csv = await pedir(porta, 'GET', CAM + '/visitas.csv?d=1', null, cookie);
-  assert.ok(/attachment/.test(csv.h['content-disposition']) && csv.txt.split('\r\n').length === 3);
+  assert.ok(/attachment/.test(csv.h['content-disposition']) && csv.txt.split('\r\n').length === 4);
   const crm = await pedir(porta, 'GET', CAM + '/crm', null, cookie);
   assert.ok(crm.txt.includes('Loja &lt;b&gt;Teste&lt;/b&gt;') && !crm.txt.includes('<b>Teste</b>'), 'escapa o que o anunciante digitou');
   const csrf = /name="csrf" value="([a-f0-9]+)"/.exec(crm.txt)[1];

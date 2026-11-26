@@ -572,6 +572,7 @@ class Component extends DCLogic {
     this.focus = { k: 'city', id: m.id };
     this.setState({ focus: this.focus, cityId: m.id, bairroId: String(code), q: '', searchOpen: false });
     const b = this.bairrosOf(m) && m.bById[String(code)];
+    this.marca('Abriu ' + (b ? b.name + ', ' : 'bairro de ') + m.name + ' - ' + this.UF[m.uf][0]);
     if (zoom && b) {
       const w = this.size.w, h = this.size.h;
       const bw = Math.max(0.004, b.bb[2] - b.bb[0]), bh = Math.max(0.004, b.bb[3] - b.bb[1]);
@@ -1103,6 +1104,7 @@ class Component extends DCLogic {
     if (this.G && this.G.byId[id]) this.soloSegue(this.G.byId[id].uf);
     this.focus = { k: 'city', id: id };
     this.setState({ focus: this.focus, cityId: id, bairroId: null, q: '', searchOpen: false, pushMsg: '' });
+    if (this.G && this.G.byId[id]) this.marca('Abriu ' + this.G.byId[id].name + ' - ' + this.UF[this.G.byId[id].uf][0]);
     if (zoom && this.G && this.G.byId[id]) this.zoomToCity(this.G.byId[id]);
     this.schedule();
   }
@@ -1148,8 +1150,11 @@ class Component extends DCLogic {
     if (mudou) { this.baseVer++; this.hoverId = null; this.hoverB = null; this.hoverG = null; this.hoverR = null; }
     if (salvar !== false) { try { if (code) localStorage.setItem('tec-estado', this.UF[code][0]); else localStorage.removeItem('tec-estado'); } catch (e) { /* sem armazenamento */ } }
     this.setState({ solo: code });
+    if (mudou && salvar !== false) this.marca('Escolheu ' + (code ? 'o estado ' + this.UF[code][1] : 'o Brasil inteiro'));
     if (code) this.focusUF(code); else this.focusBR();
   }
+  // conta para a central do dono o que a pessoa abriu no mapa (cidade, bairro, estado); sem dado pessoal
+  marca(k) { try { if (typeof window !== 'undefined' && window.tecEv) window.tecEv(k); } catch (e) { /* ignore */ } }
   // foco em lugar de outro estado (busca, ranking) com o modo estado ligado: troca o estado mostrado
   soloSegue(code) { if (this.solo && code && code !== this.solo) { this.solo = code; this.baseVer++; try { localStorage.setItem('tec-estado', this.UF[code][0]); } catch (e) { /* ignore */ } this.setState({ solo: code }); } }
 
@@ -1164,6 +1169,7 @@ class Component extends DCLogic {
 
   focusUF(uf) {
     this.soloSegue(uf);
+    if (this.UF[uf]) this.marca('Abriu o estado ' + this.UF[uf][1]);
     this.focus = { k: 'uf', id: uf };
     this.setState({ focus: this.focus, bairroId: null, searchOpen: false });
     if (this.G) this.zoomToUF(uf);

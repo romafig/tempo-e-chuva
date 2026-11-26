@@ -339,11 +339,11 @@ function paginaAnuncie(base) {
 function paginaPrivacidade(base) {
   const contato = process.env.SITE_CONTATO ? ' Para pedir acesso, correção ou exclusão dos seus dados, escreva para ' + esc(process.env.SITE_CONTATO) + '.' : '';
   const corpo = '<h1>Privacidade</h1><p class="sub">O que o Tempo e Chuva registra e por quê.</p>' +
-    '<div class="card"><h2 style="margin-top:4px">Visitas</h2><p>Para medir a audiência, entender de onde vêm os visitantes e cobrar os anunciantes de forma justa, cada visita registra: data e hora, endereço IP, cidade/estado aproximados (calculados no nosso servidor a partir do IP, com a base gratuita da DB-IP, sem enviar o IP a ninguém), a página aberta, de onde você veio (buscador, rede social, outro site ou link direto), o termo buscado quando o buscador informa, o tipo de aparelho, sistema e navegador, e um identificador aleatório guardado no seu navegador para contar visitantes únicos. Também registramos quando um anúncio aparece na tela e quando alguém clica nele.</p>' +
+    '<div class="card"><h2 style="margin-top:4px">Visitas</h2><p>Para medir a audiência, entender de onde vêm os visitantes e cobrar os anunciantes de forma justa, cada visita registra: data e hora, endereço IP, cidade/estado aproximados (calculados no nosso servidor a partir do IP, com a base gratuita da DB-IP, sem enviar o IP a ninguém), a página aberta, de onde você veio (buscador, rede social, outro site ou link direto), o termo buscado quando o buscador informa, o tipo de aparelho, sistema, modelo e navegador, o tamanho da tela, o idioma e o fuso horário do navegador, e um identificador aleatório guardado no seu navegador para contar visitantes únicos. Também registramos o texto dos botões e links em que você clica (por exemplo, a cidade aberta no mapa), um sinal por minuto enquanto a página está aberta (para saber quantas pessoas estão no site e por quanto tempo), quando um anúncio aparece na tela e quando alguém clica nele. Nada do que você digita nos campos é registrado.</p>' +
     '<p>O IP e o identificador ficam guardados por ' + V.DIAS_IP + ' dias e depois são apagados; continuam só os totais, sem identificar ninguém. Esses dados não são vendidos nem repassados a anunciantes, que recebem apenas números agregados.</p></div>' +
     '<div class="card"><h2 style="margin-top:4px">Notificações</h2><p>Se você ativar alertas no navegador, guardamos o endereço técnico da inscrição e os lugares escolhidos, só para enviar os avisos. Dá para desligar a qualquer momento no mesmo botão.</p></div>' +
     '<div class="card"><h2 style="margin-top:4px">Anunciantes</h2><p>Quem pede proposta informa empresa, nome, e-mail, WhatsApp e, se quiser, a logo. Esses dados são usados só para responder e cuidar do contrato. Pagamentos são processados pelo Mercado Pago; o site não recebe nem guarda dados de cartão.</p></div>' +
-    '<div class="card"><h2 style="margin-top:4px">Leitor de CNPJ (anúncio do Preggos)</h2><p>Quando você digita um CNPJ no anúncio do Preggos, o CNPJ e um identificador aleatório do seu navegador são enviados ao Preggos, anunciante desse espaço, para mostrar quantas licitações abertas combinam com a empresa. O Preggos guarda a consulta (dados públicos da empresa) para contato comercial. Nenhum nome, telefone ou e-mail é pedido nem enviado.</p></div>' +
+    '<div class="card"><h2 style="margin-top:4px">Leitor de CNPJ (anúncio do Preggos)</h2><p>Quando você digita um CNPJ no anúncio do Preggos, o CNPJ e um identificador aleatório do seu navegador são enviados ao Preggos, anunciante desse espaço, para mostrar quantas licitações abertas combinam com a empresa. O Preggos guarda a consulta (dados públicos da empresa) para contato comercial, e o Tempo e Chuva também anota o CNPJ consultado junto com a visita. Nenhum nome, telefone ou e-mail é pedido nem enviado.</p></div>' +
     '<p class="muted">Base legal: legítimo interesse (medição de audiência e segurança do site) e execução de contrato (anunciantes), conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).' + contato + '</p>';
   return P.pagina({ title: 'Privacidade · Tempo e Chuva', desc: 'O que o Tempo e Chuva registra sobre visitas, notificações e anunciantes, e por quanto tempo.', canonical: base + '/privacidade', corpo: corpo });
 }
@@ -465,7 +465,7 @@ function paginaProposta(lead, base, q) {
 }
 
 // ---------- telas da central ----------
-const CSS_ADM = A.CSS + require('./globo').CSS + 'main{max-width:1240px}header div{max-width:1240px}.adm-nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 18px}.adm-nav a{padding:8px 14px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:var(--soft);font-weight:600;font-size:14px}.adm-nav a.on{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}' +
+const CSS_ADM = A.CSS + require('./globo').CSS + require('./online').CSS + 'main{max-width:1240px}header div{max-width:1240px}.adm-nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 18px}.adm-nav a{padding:8px 14px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:var(--soft);font-weight:600;font-size:14px}.adm-nav a.on{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}' +
   '.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px;margin:0 0 14px}.kpis .card{margin:0}.kpi{font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1.1}.kpis .muted{font-size:13px}' +
   '.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}.cols .card{margin:0}.bars{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:7px}.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}.bars li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.bars li i{grid-column:1/-1;height:6px;border-radius:9px;background:var(--line);overflow:hidden;display:block}.bars li i b{display:block;height:100%;background:var(--ink);border-radius:9px}' +
@@ -529,6 +529,7 @@ function telaGeral(base, q) {
   const serie = r.serie.map((s) => ({ views: s.views, rot: s.dia.split('-').reverse().join('/'), curto: s.dia.slice(8) + '/' + s.dia.slice(5, 7) }));
   const corpo = per + '<div class="kpis">' + kpi('Visualizações', fmt(r.visualizacoes), d === 1 ? 'hoje' : 'em ' + d + ' dias') + kpi('Visitantes únicos', fmt(r.visitantes)) + kpi('Hoje', fmt(r.hoje), fmt(r.hojeVisitantes) + ' visitantes') +
     kpi('Pedidos novos', fmt(ls.filter((l) => l.status === 'novo').length), fmt(ls.length) + ' no CRM') + kpi('Recebido no mês', brl(cx.recebidoMes)) + kpi('A receber', brl(cx.aReceber)) + '</div>' +
+    require('./online').bloco(base) +
     require('./globo').bloco(d) +
     (d > 1 ? '<div class="card"><strong>Visualizações por dia</strong>' + grafico(serie, 'views') + '</div>' : '') +
     '<div class="cols">' +
@@ -545,12 +546,12 @@ function telaGeral(base, q) {
 function filtrarVisitas(q) {
   const d = [1, 7, 30, 90].indexOf(+q.get('d')) >= 0 ? +q.get('d') : 1;
   const meio = q.get('meio') || '', busca = (q.get('q') || '').toLowerCase().slice(0, 80), tipo = q.get('ev') || 'view';
-  const evs = V.eventos(d).filter((e) => (tipo === 'todos' || e.ev === tipo) && (!meio || e.meio === meio) &&
-    (!busca || [e.ip, e.p, e.fonte, e.ref, e.q, e.geo && e.geo.c, e.ad].some((x) => x && String(x).toLowerCase().indexOf(busca) >= 0)));
+  const evs = V.eventos(d).filter((e) => (tipo === 'todos' ? e.ev !== 'pulse' : e.ev === tipo) && (!meio || e.meio === meio) &&
+    (!busca || [e.ip, e.p, e.fonte, e.ref, e.q, e.geo && e.geo.c, e.ad, e.k, e.emp, e.cnpj, e.v].some((x) => x && String(x).toLowerCase().indexOf(busca) >= 0)));
   return { d: d, meio: meio, busca: busca, tipo: tipo, evs: evs };
 }
 const hora = (t) => new Date(t - 3 * 3600000).toISOString().replace('T', ' ').slice(0, 19).split(' ').map((s, i) => (i ? s : s.split('-').reverse().join('/'))).join(' ');
-const EV = { view: 'Visita', ad: 'Clique em anúncio', adv: 'Anúncio visto' };
+const EV = { view: 'Visita', ad: 'Clique em anúncio', adv: 'Anúncio visto', clk: 'Clique', cnpj: 'CNPJ consultado', pulse: 'Presença' };
 
 function telaVisitas(base, q) {
   const f = filtrarVisitas(q);
@@ -560,13 +561,13 @@ function telaVisitas(base, q) {
   const corpo = '<form class="filtros" method="get" action="' + esc(base) + '/visitas">' +
     '<label>Período<select name="d">' + [[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']].map(([v, t]) => '<option value="' + v + '"' + (v === f.d ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
     '<label>Origem<select name="meio"><option value="">Todas</option>' + Object.keys(MEIO).map((k) => '<option value="' + k + '"' + (k === f.meio ? ' selected' : '') + '>' + MEIO[k] + '</option>').join('') + '</select></label>' +
-    '<label>Tipo<select name="ev">' + [['view', 'Visitas'], ['ad', 'Cliques em anúncio'], ['adv', 'Anúncios vistos'], ['todos', 'Tudo']].map(([v, t]) => '<option value="' + v + '"' + (v === f.tipo ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+    '<label>Tipo<select name="ev">' + [['view', 'Visitas'], ['ad', 'Cliques em anúncio'], ['adv', 'Anúncios vistos'], ['clk', 'Cliques no site'], ['cnpj', 'CNPJs consultados'], ['todos', 'Tudo (sem os sinais de presença)']].map(([v, t]) => '<option value="' + v + '"' + (v === f.tipo ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
     '<label>Procurar (IP, página, cidade…)<input name="q" value="' + esc(f.busca) + '"></label><button class="btn" type="submit">Filtrar</button>' +
     '<a class="btn" href="' + esc(base) + '/visitas.csv?' + esc(qs({})) + '">Baixar CSV</a></form>' +
     '<p class="muted">' + fmt(f.evs.length) + ' registros. IPs com mais de ' + V.DIAS_IP + ' dias são apagados automaticamente.</p>' +
     '<div class="scroll"><table class="tbl"><thead><tr><th>Quando</th><th>IP</th><th>Local aprox.</th><th>Origem</th><th>Busca / link</th><th>Página</th><th>Aparelho</th>' + (f.tipo !== 'view' ? '<th>Evento</th>' : '') + '</tr></thead><tbody>' +
-    (pedaco.length ? pedaco.map((e) => '<tr><td>' + esc(hora(e.t)) + '</td><td>' + esc(e.ip || '(apagado)') + '</td><td>' + esc(e.geo ? [e.geo.c, e.geo.e, e.geo.p].filter(Boolean).join(', ') : '–') + '</td><td>' + esc(e.fonte) + '<div class="muted">' + esc(MEIO[e.meio] || e.meio) + '</div></td>' +
-      '<td>' + esc(e.q || (e.utm ? [e.utm.s, e.utm.m, e.utm.c].filter(Boolean).join(' / ') : e.ref || '–')) + '</td><td>' + esc(e.p) + '</td><td>' + esc(e.dev) + '<div class="muted">' + esc(e.so + ' · ' + e.nav) + '</div></td>' + (f.tipo !== 'view' ? '<td>' + esc(EV[e.ev] + (e.ad ? ': ' + e.ad : '')) + '</td>' : '') + '</tr>').join('')
+    (pedaco.length ? pedaco.map((e) => '<tr><td>' + esc(hora(e.t)) + '</td><td>' + ((e.v || e.ip) ? '<a href="' + esc(base) + '/pessoa?id=' + encodeURIComponent(e.v || e.ip) + '" title="Ficha do visitante">' + esc(e.ip || '(apagado)') + '</a>' : esc(e.ip || '(apagado)')) + '</td><td>' + esc(e.geo ? [e.geo.c, e.geo.e, e.geo.p].filter(Boolean).join(', ') : '–') + '</td><td>' + esc(e.fonte) + '<div class="muted">' + esc(MEIO[e.meio] || e.meio) + '</div></td>' +
+      '<td>' + esc(e.q || (e.utm ? [e.utm.s, e.utm.m, e.utm.c].filter(Boolean).join(' / ') : e.ref || '–')) + '</td><td>' + esc(e.p) + '</td><td>' + esc(e.dev || '–') + (e.so ? '<div class="muted">' + esc([e.mod, e.ver || e.so, e.nav].filter(Boolean).join(' · ')) + '</div>' : '') + '</td>' + (f.tipo !== 'view' ? '<td>' + esc((EV[e.ev] || e.ev) + (e.ad ? ': ' + e.ad : e.ev === 'clk' ? ': ' + (e.x === 'mapa' ? 'mapa · ' : '') + (e.k || e.h) : e.ev === 'cnpj' ? ': ' + (e.emp || e.cnpj) : '')) + '</td>' : '') + '</tr>').join('')
       : '<tr><td colspan="8" class="muted">Nenhuma visita registrada neste filtro.</td></tr>') + '</tbody></table></div>' +
     '<div class="pg">' + (pag > 1 ? '<a class="btn" href="' + esc(base) + '/visitas?' + esc(qs({ pag: pag - 1 })) + '">← Mais novas</a>' : '') + (pag * por < f.evs.length ? '<a class="btn" href="' + esc(base) + '/visitas?' + esc(qs({ pag: pag + 1 })) + '">Mais antigas →</a>' : '') + '</div>';
   return tela(base, '/visitas', 'Visitas', corpo);
@@ -770,6 +771,8 @@ async function rotas(req, res, url, base, qs) {
 
   if (sub === '' || sub === '/') { html(res, 200, telaGeral(C, q)); return true; }
   if (sub === '/visitas') { html(res, 200, telaVisitas(C, q)); return true; }
+  if (sub === '/online') { html(res, 200, require('./online').miolo(C, String(q.get('abertos') || '').split(',').filter(Boolean).slice(0, 50))); return true; }
+  if (sub === '/pessoa') { const tp = require('./online').telaPessoa(C, q.get('id')); html(res, 200, tela(C, '', tp.titulo, tp.corpo)); return true; }
   if (sub === '/visitas.csv') { const b = Buffer.from(csvVisitas(q)); res.writeHead(200, Object.assign({}, SEG, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="visitas-' + hojeBR() + '.csv"', 'content-length': b.length })); res.end(b); return true; }
   if (sub === '/financeiro.csv') { const b = Buffer.from(csvFinanceiro()); res.writeHead(200, Object.assign({}, SEG, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="financeiro-' + hojeBR() + '.csv"', 'content-length': b.length })); res.end(b); return true; }
   if (sub === '/crm') { html(res, 200, comCsrf(telaCRM(C, q))); return true; }

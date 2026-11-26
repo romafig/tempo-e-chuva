@@ -101,11 +101,43 @@ process.on('exit', gravar);
 
 const limpa = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, '').slice(0, n);
 
-// registra um evento vindo de /api/v. corpo: { e: 'view'|'ad'|'adv', p: página, r: referrer, v: id anônimo, ad: anunciante }
+// modelo do aparelho e versão do sistema, quando o navegador informa (Android costuma dizer o modelo)
+function modelo(ua) {
+  ua = String(ua || '');
+  const an = /Android ([\d.]+);(?: [a-z]{2}[-_][a-z]{2};)? ([^;)]+?)(?: Build[^;)]*)?\)/i.exec(ua);
+  if (an) return { ver: 'Android ' + an[1], mod: /^K$|^wv$/i.test(an[2].trim()) ? '' : an[2].trim().slice(0, 40) };
+  const ios = /(iPhone|iPad|iPod).*? OS ([\d_]+)/.exec(ua);
+  if (ios) return { ver: 'iOS ' + ios[2].replace(/_/g, '.'), mod: ios[1] };
+  const w = /Windows NT ([\d.]+)/.exec(ua);
+  if (w) return { ver: 'Windows ' + ({ '10.0': '10/11', '6.3': '8.1', '6.2': '8', '6.1': '7' }[w[1]] || w[1]), mod: '' };
+  const mac = /Mac OS X ([\d_]+)/.exec(ua);
+  if (mac) return { ver: 'macOS ' + mac[1].replace(/_/g, '.'), mod: '' };
+  return { ver: '', mod: '' };
+}
+// evento gerado no servidor (ex.: consulta de CNPJ no anúncio do Preggos), ligado ao visitante pelo id do navegador
+function registrarServidor(req, dados) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (ROBO.test(ua)) return false;
+  fila.push(Object.assign({ t: Date.now(), ip: ipDe(req), v: vid(req.headers['x-vid']), p: '/' }, dados));
+  agendar();
+  return true;
+}
+const vid = (v) => limpa(v, 40).replace(/[^a-z0-9]/gi, '');
+
+// registra um evento vindo de /api/v. corpo: { e, p: página, r: referrer, v: id anônimo, ... }
+//   view: abriu a página (sw/sh: tela, lg: idioma, tz: fuso)   pulse: ainda está na página (a cada minuto, aba visível)
+//   clk: clicou em botão/link (k: texto, h: destino; x: 'mapa' quando é o que abriu no mapa)   ad/adv: anúncio clicado/visto
 function registrar(req, corpo, hostSite) {
   const ua = String(req.headers['user-agent'] || '');
   if (!ua || ROBO.test(ua)) return false;
-  const ev = ['view', 'ad', 'adv'].indexOf(corpo.e) >= 0 ? corpo.e : 'view';
+  const ev = ['view', 'ad', 'adv', 'pulse', 'clk'].indexOf(corpo.e) >= 0 ? corpo.e : 'view';
+  if (ev === 'pulse' || ev === 'clk') {
+    const pg = limpa(corpo.p, 300) || '/';
+    const e = { t: Date.now(), ev: ev, ip: ipDe(req), v: vid(corpo.v), p: pg.split('?')[0] };
+    if (ev === 'clk') { e.k = limpa(corpo.k, 80).replace(/\s+/g, ' ').trim(); e.h = limpa(corpo.h, 160); if (corpo.x === 'mapa') e.x = 'mapa'; if (!e.k && !e.h) return false; }
+    fila.push(e); agendar();
+    return true;
+  }
   const pagina = limpa(corpo.p, 300) || '/';
   const ref = limpa(corpo.r, 500);
   const o = origem(ref, pagina, hostSite);
@@ -114,6 +146,13 @@ function registrar(req, corpo, hostSite) {
   if (o.utm) e.utm = o.utm;
   const g = geoDe(e.ip); if (g) e.geo = g;
   if (ev !== 'view') e.ad = limpa(corpo.ad, 60).toLowerCase().replace(/[^a-z0-9.-]/g, '');
+  else {
+    const md = modelo(ua); if (md.ver) e.ver = md.ver; if (md.mod) e.mod = md.mod;
+    const sw = parseInt(corpo.sw, 10), sh = parseInt(corpo.sh, 10);
+    if (sw > 0 && sw < 10000 && sh > 0 && sh < 10000) e.tela = sw + '×' + sh;
+    if (corpo.lg) e.lg = limpa(corpo.lg, 16).replace(/[^A-Za-z-]/g, '');
+    if (corpo.tz) e.tz = limpa(corpo.tz, 40).replace(/[^A-Za-z_/+-]/g, '');
+  }
   fila.push(e);
   agendar();
   return true;
@@ -195,8 +234,16 @@ function aplicarPrazo() {
 // script que vai em cada página: conta a visita e os anúncios vistos/clicados
 const SCRIPT = "(function(){if(!/^https?:$/.test(location.protocol))return;var v='';try{v=localStorage.getItem('ac-vid');if(!v){v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('ac-vid',v)}}catch(e){}" +
   "function m(o){o.v=v;o.p=location.pathname+location.search;var d=JSON.stringify(o);try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/v',d))return}catch(e){}try{fetch('/api/v',{method:'POST',body:d,keepalive:true,headers:{'content-type':'text/plain'}})}catch(e){}}" +
-  "m({e:'view',r:document.referrer});function h(a){try{return new URL(a.href).hostname.replace(/^www\\./,'')}catch(e){return''}}" +
-  "document.addEventListener('click',function(ev){var a=ev.target&&ev.target.closest&&ev.target.closest('a[rel~=sponsored]');if(a)m({e:'ad',ad:h(a)})},true);" +
+  "var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}" +
+  "m({e:'view',r:document.referrer,sw:screen.width,sh:screen.height,lg:navigator.language||'',tz:tz});function h(a){try{return new URL(a.href).hostname.replace(/^www\\./,'')}catch(e){return''}}" +
+  // ainda na página: um sinal por minuto enquanto a aba está visível (até 2 h), para o "online agora" e o tempo no site
+  "var np=0;setInterval(function(){if(np<120&&(!document.visibilityState||document.visibilityState==='visible')){np++;m({e:'pulse'})}},60000);" +
+  // cliques em botões e links: só o texto do botão e o destino do link, nada do que a pessoa digita
+  "var ult='',ultT=0;function ck(k,hh,x){k=String(k||'').replace(/\\s+/g,' ').trim().slice(0,80);var n=Date.now();if(!k&&!hh)return;if(k+hh===ult&&n-ultT<3000)return;ult=k+hh;ultT=n;var o={e:'clk',k:k,h:hh||''};if(x)o.x=x;m(o)}" +
+  "window.tecEv=function(k){ck(k,'','mapa')};" +
+  "document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest)return;var a=t.closest('a[rel~=sponsored]');if(a){m({e:'ad',ad:h(a)});return}" +
+  "var b=t.closest('a,button,summary,[role=button],[role=option],label');if(!b||b.closest('[data-sem-clique]'))return;if(b.tagName==='LABEL'&&!b.querySelector('input[type=checkbox],input[type=radio]'))return;" +
+  "var k=b.getAttribute('aria-label')||b.getAttribute('title')||b.innerText||b.textContent||'';var hh='';if(b.tagName==='A'&&b.href){try{var u=new URL(b.href);hh=u.origin===location.origin?u.pathname+u.hash:u.hostname.replace(/^www\\./,'')+u.pathname}catch(e){}}ck(k,hh)},true);" +
   "if('IntersectionObserver'in window){var vis={},io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting&&en.intersectionRatio>=.5){var k=h(en.target);if(k&&!vis[k]){vis[k]=1;m({e:'adv',ad:k})}io.unobserve(en.target)}})},{threshold:.5});" +
   "var sc=function(){document.querySelectorAll('a[rel~=sponsored]').forEach(function(a){if(!a.__ob){a.__ob=1;io.observe(a)}})};sc();setTimeout(sc,1500);setTimeout(sc,5000)}})();";
 
@@ -208,7 +255,7 @@ function aoVivo() {
   const hoje = dia(agora);
   const a = new Set(), h = new Set(), d = new Set();
   eventos(2).forEach((e) => {
-    if (e.ev !== 'view') return;
+    if (e.ev !== 'view' && e.ev !== 'pulse') return; // o sinal de presença mantém quem continua na página
     const k = e.v || e.ip;
     if (!k) return;
     if (dia(e.t) === hoje) d.add(k);
@@ -226,4 +273,4 @@ const SCRIPT_VIVO = "(function(){if(!/^https?:$/.test(location.protocol))return;
   "els.forEach(function(e){e.hidden=false;['agora','hora','hoje'].forEach(function(k){var b=e.querySelector('[data-av='+k+']');if(b)b.textContent=f(d[k])})})}).catch(function(){})}" +
   "function ini(){setTimeout(up,600);setInterval(up,30000);document.addEventListener('visibilitychange',up)}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ini);else ini()})();";
 
-module.exports = { aoVivo, SCRIPT_VIVO, registrar, resumo, eventos, aplicarPrazo, ipDe, origem, aparelho, dia, SCRIPT, DIR, DIAS_IP };
+module.exports = { registrarServidor, modelo, aoVivo, SCRIPT_VIVO, registrar, resumo, eventos, aplicarPrazo, ipDe, origem, aparelho, dia, SCRIPT, DIR, DIAS_IP };

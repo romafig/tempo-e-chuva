@@ -141,6 +141,8 @@ async function api(req, res, url) {
   let mp;
   if ((mp = /^\/api\/preggos\/radar\/(\d{14})$/.exec(url)) && req.method === 'GET') {
     const r = await require('./preggos').radar(mp[1], V.ipDe(req), String(req.headers['x-vid'] || ''));
+    // a central mostra na ficha do visitante quais empresas ele consultou (dados públicos do CNPJ)
+    if (r.status === 200 && r.corpo) V.registrarServidor(req, { ev: 'cnpj', cnpj: mp[1], emp: String(r.corpo.nome || '').slice(0, 120), cnae: r.corpo.cnae ? String(r.corpo.cnae.descricao || '').slice(0, 160) : '', tot: r.corpo.total | 0 });
     return json(res, r.status, r.corpo);
   }
   if (req.method !== 'POST') return json(res, 405, { erro: 'método' });
