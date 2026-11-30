@@ -107,7 +107,9 @@ const paginas = require('./paginas');
   assert.strictEqual(await paginas.responder('/chuva/xx', base), null);
   r = await paginas.responder('/sitemap.xml', base);
   const n = (r.corpo.match(/<loc>/g) || []).length;
-  assert.strictEqual(n, 2 + 27 + urls.size); assert.ok(n < 50000, 'sitemap passa do limite do Google');
+  assert.strictEqual(n, 3 + 27 + urls.size); assert.ok(r.corpo.includes('/mapa-do-tempo</loc>'));
+  r = await paginas.responder('/mapa-do-tempo', base); assert.strictEqual(r.status, 200); assert.ok(r.corpo.includes('embed.windy.com') && r.corpo.includes('data-cam="massas"') && r.corpo.includes('data-area="mundo"'));
+  r = await paginas.responder('/sitemap.xml', base); assert.ok(n < 50000, 'sitemap passa do limite do Google');
   console.log('sitemap:', n, 'endereços');
   r = await paginas.responder('/robots.txt', base); assert.ok(r.corpo.includes('Sitemap: https://exemplo.test/sitemap.xml'));
   // texto do WhatsApp

@@ -462,7 +462,7 @@ function sitemap(base, av) {
   const G = L.lugares();
   const lm = av.coletadoEm ? '<lastmod>' + av.coletadoEm.slice(0, 19) + '+00:00</lastmod>' : '';
   const u = (p, pr) => '<url><loc>' + esc(base + p) + '</loc>' + lm + '<changefreq>hourly</changefreq><priority>' + pr + '</priority></url>';
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', u('/', '1.0'), u('/chuva', '0.8')];
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', u('/', '1.0'), u('/mapa-do-tempo', '0.8'), u('/chuva', '0.8')];
   Object.keys(G.byUf).forEach((s) => out.push(u('/chuva/' + s, '0.8')));
   G.lista.forEach((m) => { out.push(u(m.url, '0.7')); (m.B || []).forEach((b) => out.push(u(b.url, '0.5'))); });
   out.push('</urlset>');
@@ -477,6 +477,7 @@ async function responder(caminho, base) {
   if (caminho === '/robots.txt') return { status: 200, tipo: 'text/plain; charset=utf-8', corpo: 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /proposta/\n\n# buscadores de IA também são bem-vindos (respostas com fonte e link)\nUser-agent: GPTBot\nUser-agent: OAI-SearchBot\nUser-agent: ChatGPT-User\nUser-agent: ClaudeBot\nUser-agent: Claude-SearchBot\nUser-agent: PerplexityBot\nUser-agent: Google-Extended\nUser-agent: Applebot-Extended\nAllow: /\nDisallow: /api/\nDisallow: /proposta/\n\nSitemap: ' + base + '/sitemap.xml\n' };
   if (caminho === '/llms.txt') return { status: 200, tipo: 'text/plain; charset=utf-8', corpo: llms(base) };
   if ((mm = /^\/(?:tempo|previsao-do-tempo|previsao|temperatura|clima|quantos-graus)(?:\/(.*))?$/.exec(caminho))) return atalho(mm[1] || '', base);
+  if (caminho === '/mapa-do-tempo' || caminho === '/mapa-do-tempo/') return { status: 200, tipo: 'text/html; charset=utf-8', corpo: require('./mapa-tempo').pagina(base) };
   if (caminho === '/sitemap.xml') return { status: 200, tipo: 'application/xml; charset=utf-8', corpo: sitemap(base, av) };
   if ((mm = /^\/c\/(\d{7})$/.exec(caminho))) { const m = G.byId[mm[1]]; return m ? { status: 301, local: m.url } : null; }
   if ((mm = /^\/b\/(\d{9,})$/.exec(caminho))) { const b = L.bairroPorCodigo(mm[1]); return b ? { status: 301, local: b.url } : null; }

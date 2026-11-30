@@ -593,6 +593,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 /* brilho que passa pelo texto */
 .shine{background:linear-gradient(110deg,var(--shine-a) 35%,var(--shine-b) 50%,var(--shine-a) 65%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:word .8s var(--ease) both,shine 3.2s linear infinite;animation-delay:calc(var(--i) * 70ms),1s}
 @keyframes shine{from{background-position:120% 0}to{background-position:-100% 0}}
+.mt-link{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:14px;font-weight:600;text-decoration:none;transition:border-color .2s,background .2s}.mt-link:hover{background:var(--hover)}
 .lead{margin:14px 0 0;font-size:16px;line-height:1.55;color:var(--soft);animation:word .8s .55s var(--ease) both}
 
 /* ---------- cartões com luz que segue o ponteiro ---------- */
