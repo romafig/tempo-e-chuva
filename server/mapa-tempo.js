@@ -83,6 +83,10 @@ const CSS = `.mtc{min-width:0}
 :root:not([data-theme=light]) .mt-live{color:#4ADE80}
 .mt-live i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:mtpulso 1.8s ease-in-out infinite}
 @keyframes mtpulso{50%{opacity:.25}}
+.mt-lugar{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:280px;padding:4px 10px 4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--hover);color:var(--soft);font-size:12.5px;font-weight:600}
+.mt-lugar[hidden]{display:none}
+.mt-lugar svg{flex:none;color:#F43F5E}
+.mt-lugar b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mt-acoes{display:flex;align-items:center;gap:8px}
 .mt-seg{display:inline-flex;padding:3px;gap:2px;border-radius:12px;background:var(--hover);border:1px solid var(--line)}
 .mt-seg .mt-b{border:0;background:transparent;padding:7px 12px;border-radius:9px;box-shadow:none;color:var(--muted)}
@@ -100,18 +104,21 @@ const CSS = `.mtc{min-width:0}
 .mt-info{margin:0;min-height:1.55em}
 .mt-fonte{margin:10px 2px 0;font-size:12.5px;line-height:1.55;color:var(--muted)}
 .mt-fonte a{color:inherit;text-decoration:underline;text-underline-offset:2px}
-@media (max-width:600px){.mt-bar{flex-wrap:nowrap;overflow-x:auto;gap:16px;margin:0 -16px 12px;padding:0 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.mt-bar::-webkit-scrollbar{display:none}.mt-bar .mt-g{flex:none}.mt-bar .mt-c{flex-wrap:nowrap}
+@media (max-width:600px){.mt-lugar{max-width:44vw}.mt-bar{flex-wrap:nowrap;overflow-x:auto;gap:16px;margin:0 -16px 12px;padding:0 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.mt-bar::-webkit-scrollbar{display:none}.mt-bar .mt-g{flex:none}.mt-bar .mt-c{flex-wrap:nowrap}
 .mt-frame{border-radius:16px}.mt-head{padding:10px 10px 10px 12px}.mt-tit{font-size:14px}.mt-seg .mt-b{padding:7px 10px}.mt-map{height:62vh;min-height:360px}.mt-foot{font-size:13.5px;padding:10px 12px}}`;
 
 // Comportamento de uma instância do mapa (R = elemento raiz, O = opções).
 const MT = `function MT(R,O){var C=${JSON.stringify(CAMADAS.map((c) => [c[0], c[2], c[3], c[1], c[5], c[6], c[7], c[8]]))};
-var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy;
+var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),L=null;
+// lugar escolhido na busca ou no mapa da página inicial (src/comp.js avisaLugar): o mapa centraliza e marca o ponto
+function valido(d){return d&&isFinite(d.lat)&&isFinite(d.lon)&&Math.abs(d.lat)<=90&&Math.abs(d.lon)<=180?d:null;}
+try{L=valido(window.tecLugar)||valido(JSON.parse(localStorage.getItem('tec-lugar')||'null'));}catch(e){}
 if(O.hash)try{var h=(location.hash||'').slice(1).split('-');if(h[0]&&C.some(function(c){return c[0]===h[0]}))cam=h[0];if(O.areas.indexOf(h[1])>=0)area=h[1];}catch(e){}
 function ns(c){var w=box.clientWidth||800,h=box.clientHeight||600,rr=Math.round(Math.min(w,h)/2-18);
-var e=area==='brasil'?Math.round(rr*2.6):area==='mundo'?Math.round(rr*1.6):rr;
-return 'https://earth.nullschool.net/#current/'+c[5]+(c[6]?'/overlay='+c[6]:'')+'/orthographic='+(area==='brasil'?'-52,-15':area==='mundo'?'-35,0':'-40,-5')+','+e;}
+var e=area==='brasil'?Math.round(rr*2.6):area==='mundo'?Math.round(rr*1.6):L?Math.round(rr*2.2):rr;
+return 'https://earth.nullschool.net/#current/'+c[5]+(c[6]?'/overlay='+c[6]:'')+'/orthographic='+(L?L.lon+','+L.lat:area==='brasil'?'-52,-15':area==='mundo'?'-35,0':'-40,-5')+','+e+(L?'/loc='+L.lon+','+L.lat:'');}
 function url(){var c=C.filter(function(x){return x[0]===cam})[0],m=area==='mundo',p=window.innerWidth<600;if(area==='globo'||c[1]===null)return ns(c);
-var q={type:'map',location:'coordinates',metricRain:'mm',metricTemp:'°C',metricWind:'km/h',zoom:m?(p?1:3):(p?3:4),overlay:c[1],level:c[2]||'surface',lat:m?5:-15,lon:m?-35:-52,message:'true',calendar:'now',pressure:c[0]==='massas'||c[0]==='pressao'?'true':'false'};
+var q={type:'map',location:'coordinates',metricRain:'mm',metricTemp:'°C',metricWind:'km/h',zoom:L?(m?(p?2:4):(p?5:6)):m?(p?1:3):(p?3:4),overlay:c[1],level:c[2]||'surface',lat:L?L.lat:m?5:-15,lon:L?L.lon:m?-35:-52,marker:L?'true':'',message:'true',calendar:'now',pressure:c[0]==='massas'||c[0]==='pressao'?'true':'false'};
 if(c[1]==='waves'||c[1]==='swell1')q.product='ecmwfWaves';
 return 'https://embed.windy.com/embed.html?'+Object.keys(q).filter(function(k){return q[k]!==''}).map(function(k){return k+'='+encodeURIComponent(q[k])}).join('&');}
 function marca(){R.querySelectorAll('[data-cam]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-cam')===cam)});
@@ -119,6 +126,7 @@ R.querySelectorAll('[data-area]').forEach(function(b){b.setAttribute('aria-press
 var c=C.filter(function(x){return x[0]===cam})[0],b=R.querySelector('[data-cam="'+cam+'"]');
 if(nome&&b)nome.innerHTML=b.innerHTML;
 info.textContent=(area==='globo'&&c[7]?c[7]:c[4])+(area==='globo'||c[1]===null?' Gire o globo arrastando; clique em "earth" para mais opções.':'');
+if(lug){lug.hidden=!L;if(L){lug.querySelector('b').textContent=L.nome||'Seu lugar';lug.title='Lugar marcado no mapa: '+(L.nome||'escolhido na busca');}}
 if(abre)abre.href='/mapa-do-tempo#'+cam+(area!=='brasil'?'-'+area:'');}
 var ult='',tam=0,pend=false;
 function vai(){marca();if(!ok)return;var u=url();if(u===ult)return;
@@ -130,6 +138,7 @@ if(ns2){f.src='about:blank';setTimeout(function(){if(ult===u)f.src=u;},60);}else
 if(O.hash)try{history.replaceState(null,'','#'+cam+(area!==O.areas[0]?'-'+area:''))}catch(e){}}
 function rola(){var b=R.querySelector('[data-cam][aria-pressed=true]'),bar=R.querySelector('.mt-bar');if(b&&bar&&window.innerWidth<600)bar.scrollLeft=b.offsetLeft-bar.clientWidth/2+b.clientWidth/2;}
 R.addEventListener('click',function(e){var b=e.target.closest('[data-cam],[data-area]');if(!b)return;if(b.dataset.cam)cam=b.dataset.cam;if(b.dataset.area)area=b.dataset.area;vai();});
+window.addEventListener('tec-lugar',function(e){L=valido(e.detail);vai();});
 if(esc)esc.addEventListener('click',function(){esc.remove();});
 if(O.hash)window.addEventListener('hashchange',function(){var h=location.hash.slice(1).split('-');if(C.some(function(c){return c[0]===h[0]})){cam=h[0];area=O.areas.indexOf(h[1])>=0?h[1]:O.areas[0];vai();}});
 var tw=0;function mediu(){var w=box.clientWidth;if(w<50)return;if(pend){pend=false;vai();return;}clearTimeout(tw);tw=setTimeout(function(){if(ult.indexOf('nullschool')<0||Math.abs(box.clientWidth-tam)<60)return;var u=url();ult='';f.src='about:blank';setTimeout(function(){ult=u;tam=box.clientWidth;f.src=u;},60);},400);}
@@ -154,7 +163,7 @@ function componente(o) {
     '<div class="mt-bar" role="toolbar" aria-label="Camadas do mapa">' + GRUPOS.map((g) => '<div class="mt-g"><span class="mt-gl">' + escH(g[0]) + '</span><div class="mt-c">' +
       g[1].map((c) => '<button type="button" class="mt-b" data-cam="' + c[0] + '" aria-pressed="' + (c[0] === cam) + '">' + icone(c[4]) + escH(c[1]) + '</button>').join('') + '</div></div>').join('') + '</div>' +
     '<div class="mt-frame">' +
-    '<div class="mt-head"><div class="mt-tit"><span class="mt-live"><i></i>Ao vivo</span><span class="mt-nome">' + icone(c0[4]) + escH(c0[1]) + '</span></div>' +
+    '<div class="mt-head"><div class="mt-tit"><span class="mt-live"><i></i>Ao vivo</span><span class="mt-nome">' + icone(c0[4]) + escH(c0[1]) + '</span><span class="mt-lugar" hidden>' + icone('brasil', 14) + '<b></b></span></div>' +
     '<div class="mt-acoes"><div class="mt-seg" role="group" aria-label="Área do mapa">' +
       o.areas.map((a, i) => '<button type="button" class="mt-b" data-area="' + a + '" aria-pressed="' + (i === 0) + '">' + icone(a) + AREAS[a] + '</button>').join('') + '</div>' +
       (o.abrir ? '<a class="mt-abre" href="/mapa-do-tempo" title="Abrir o mapa do tempo em tela cheia" aria-label="Abrir o mapa do tempo em tela cheia">' + icone('expandir') + '</a>' : '') + '</div></div>' +

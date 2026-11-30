@@ -574,6 +574,8 @@ class Component extends DCLogic {
     this.focus = { k: 'city', id: m.id };
     this.setState({ focus: this.focus, cityId: m.id, bairroId: String(code), q: '', searchOpen: false });
     const b = this.bairrosOf(m) && m.bById[String(code)];
+    if (b) this.avisaLugar(this.LAT0 - (b.bb[1] + b.bb[3]) / 2, (b.bb[0] + b.bb[2]) / 2 / this.KX + this.LON0, b.name + ', ' + m.name);
+    else this.avisaLugar(m.lat, m.lon, m.name);
     this.marca('Abriu ' + (b ? b.name + ', ' : 'bairro de ') + m.name + ' - ' + this.UF[m.uf][0]);
     if (zoom && b) {
       const w = this.size.w, h = this.size.h;
@@ -1106,6 +1108,7 @@ class Component extends DCLogic {
     if (this.G && this.G.byId[id]) this.soloSegue(this.G.byId[id].uf);
     this.focus = { k: 'city', id: id };
     this.setState({ focus: this.focus, cityId: id, bairroId: null, q: '', searchOpen: false, pushMsg: '' });
+    if (this.G && this.G.byId[id]) this.avisaLugar(this.G.byId[id].lat, this.G.byId[id].lon, this.G.byId[id].name + ' - ' + this.UF[this.G.byId[id].uf][0]);
     if (this.G && this.G.byId[id]) this.marca('Abriu ' + this.G.byId[id].name + ' - ' + this.UF[this.G.byId[id].uf][0]);
     if (zoom && this.G && this.G.byId[id]) this.zoomToCity(this.G.byId[id]);
     this.schedule();
@@ -1159,6 +1162,15 @@ class Component extends DCLogic {
   marca(k) { try { if (typeof window !== 'undefined' && window.tecEv) window.tecEv(k); } catch (e) { /* ignore */ } }
   // foco em lugar de outro estado (busca, ranking) com o modo estado ligado: troca o estado mostrado
   soloSegue(code) { if (this.solo && code && code !== this.solo) { this.solo = code; this.baseVer++; try { localStorage.setItem('tec-estado', this.UF[code][0]); } catch (e) { /* ignore */ } this.setState({ solo: code }); } }
+
+  // avisa o mapa mundi (server/mapa-tempo.js) do lugar escolhido na busca ou no mapa (fica lembrado até escolher outro)
+  avisaLugar(lat, lon, nome) {
+    if (typeof window === 'undefined') return;
+    const d = lat == null || !isFinite(lat) || !isFinite(lon) ? null : { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4, nome: String(nome || '') };
+    window.tecLugar = d;
+    try { if (d) localStorage.setItem('tec-lugar', JSON.stringify(d)); else localStorage.removeItem('tec-lugar'); } catch (e) { /* sem armazenamento */ }
+    try { window.dispatchEvent(new CustomEvent('tec-lugar', { detail: d })); } catch (e) { /* navegador antigo */ }
+  }
 
   focusBR() {
     if (this.solo) { this.solo = null; this.baseVer++; try { localStorage.removeItem('tec-estado'); } catch (e) { /* ignore */ } this.setState({ solo: null }); }
