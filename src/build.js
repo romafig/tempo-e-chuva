@@ -8,7 +8,7 @@ const rd = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 // imagens dos anúncios (src/anuncios/) entram embutidas: src="anuncio:arquivo.png" vira data URI,
 // para aparecerem até com o arquivo aberto do disco e sem depender do site do anunciante
-const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
+const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace('<div id="mt-mundo-slot"></div>', require('../server/mapa-tempo').LANDING.HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
   const tipo = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp' }[ext];
   return 'data:' + tipo + ';base64,' + fs.readFileSync(path.join(ROOT, 'src', 'anuncios', f)).toString('base64');
 });
@@ -838,6 +838,7 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 @media (max-width:760px){.ad-pg-esq{display:none}}
 .ad-band{padding-top:12px;padding-bottom:8px}
 ${require('../server/preggos').CSS}
+${require('../server/mapa-tempo').LANDING.CSS}
 
 /* ---------- seções ---------- */
 .section{position:relative;padding:96px 0}
@@ -948,6 +949,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 <script>${require('../server/pwa').SCRIPT}</script>
 <script>${require('../server/visitas').SCRIPT}</script>
 <script>${require('../server/preggos').SCRIPT}</script>
+<script>${require('../server/mapa-tempo').LANDING.SCRIPT}</script>
 <script>${require('../server/anuncios').SCRIPT}</script>
 <script>${require('../server/visitas').SCRIPT_VIVO}</script>
 <script>(function(){var n=0,t=0;document.addEventListener('click',function(e){var c=e.target.closest&&e.target.closest('.footer-copy');if(!c)return;var a=Date.now();if(a-t>3000)n=0;t=a;if(++n>=5){n=0;location.href='/acesso'}});document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.altKey&&e.shiftKey&&(e.key==='A'||e.key==='a'||e.code==='KeyA')){e.preventDefault();location.href='/acesso'}})})();</script>
