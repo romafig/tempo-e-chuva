@@ -168,9 +168,9 @@ function componente(o) {
 
 // Seção da página inicial, logo abaixo do mapa de avisos do Brasil.
 const LANDING = {
-  HTML: componente({ id: 'mt-mundo', areas: ['mundo', 'globo'], cam: 'vento', escudo: true, abrir: true }),
+  HTML: componente({ id: 'mt-mundo', areas: ['globo', 'mundo'], cam: 'vento', escudo: true, abrir: true }),
   CSS: CSS + '\n.mt-sec{padding-top:72px;scroll-margin-top:56px}.mt-sec .sec-head{margin-bottom:28px}@media (max-width:600px){.mt-sec{padding-top:48px}}',
-  SCRIPT: script('mt-mundo', { areas: ['mundo', 'globo'], cam: 'vento', area: 'mundo', hash: false, lazy: true })
+  SCRIPT: script('mt-mundo', { areas: ['globo', 'mundo'], cam: 'vento', area: 'globo', hash: false, lazy: true })
 };
 
 const PAG_CSS = 'main.mt{max-width:1280px}@media (max-width:600px){main.mt h1{font-size:30px}main.mt .sub{font-size:15px;margin-bottom:10px}}';
