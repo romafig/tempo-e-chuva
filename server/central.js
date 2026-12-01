@@ -24,6 +24,7 @@ const crypto = require('crypto');
 const https = require('https');
 const P = require('./paginas');
 const V = require('./visitas');
+const GEO = require('./geoip');
 const L = require('./lugares');
 const A = require('./anuncios');
 
@@ -339,7 +340,7 @@ function paginaAnuncie(base) {
 function paginaPrivacidade(base) {
   const contato = process.env.SITE_CONTATO ? ' Para pedir acesso, correção ou exclusão dos seus dados, escreva para ' + esc(process.env.SITE_CONTATO) + '.' : '';
   const corpo = '<h1>Privacidade</h1><p class="sub">O que o Tempo e Chuva registra e por quê.</p>' +
-    '<div class="card"><h2 style="margin-top:4px">Visitas</h2><p>Para medir a audiência, entender de onde vêm os visitantes e cobrar os anunciantes de forma justa, cada visita registra: data e hora, endereço IP, cidade/estado aproximados (calculados no nosso servidor a partir do IP, com a base gratuita da DB-IP, sem enviar o IP a ninguém), a página aberta, de onde você veio (buscador, rede social, outro site ou link direto), o termo buscado quando o buscador informa, o tipo de aparelho, sistema, modelo e navegador, o tamanho da tela, o idioma e o fuso horário do navegador, e um identificador aleatório guardado no seu navegador para contar visitantes únicos. Também registramos o texto dos botões e links em que você clica (por exemplo, a cidade aberta no mapa), um sinal por minuto enquanto a página está aberta (para saber quantas pessoas estão no site e por quanto tempo), quando um anúncio aparece na tela e quando alguém clica nele. Nada do que você digita nos campos é registrado.</p>' +
+    '<div class="card"><h2 style="margin-top:4px">Visitas</h2><p>Para medir a audiência, entender de onde vêm os visitantes e cobrar os anunciantes de forma justa, cada visita registra: data e hora, endereço IP, cidade/estado ou país aproximados e o provedor de internet (calculados no nosso servidor a partir do IP, com as bases gratuitas da DB-IP, sem enviar o IP a ninguém), a página aberta, de onde você veio (buscador, rede social, outro site ou link direto), o termo buscado quando o buscador informa, o tipo de aparelho, sistema, modelo e navegador, o tamanho da tela, o idioma e o fuso horário do navegador, e um identificador aleatório guardado no seu navegador para contar visitantes únicos. Também registramos o texto dos botões e links em que você clica (por exemplo, a cidade aberta no mapa), um sinal por minuto enquanto a página está aberta (para saber quantas pessoas estão no site e por quanto tempo), quando um anúncio aparece na tela e quando alguém clica nele. Nada do que você digita nos campos é registrado.</p>' +
     '<p>O IP e o identificador ficam guardados por ' + V.DIAS_IP + ' dias e depois são apagados; continuam só os totais, sem identificar ninguém. Esses dados não são vendidos nem repassados a anunciantes, que recebem apenas números agregados.</p></div>' +
     '<div class="card"><h2 style="margin-top:4px">Notificações</h2><p>Se você ativar alertas no navegador, guardamos o endereço técnico da inscrição e os lugares escolhidos, só para enviar os avisos. Dá para desligar a qualquer momento no mesmo botão.</p></div>' +
     '<div class="card"><h2 style="margin-top:4px">Anunciantes</h2><p>Quem pede proposta informa empresa, nome, e-mail, WhatsApp e, se quiser, a logo. Esses dados são usados só para responder e cuidar do contrato. Pagamentos são processados pelo Mercado Pago; o site não recebe nem guarda dados de cartão.</p></div>' +
@@ -470,7 +471,7 @@ const CSS_ADM = A.CSS + require('./globo').CSS + require('./online').CSS + 'main
   '.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}.cols .card{margin:0}.bars{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:7px}.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}.bars li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.bars li i{grid-column:1/-1;height:6px;border-radius:9px;background:var(--line);overflow:hidden;display:block}.bars li i b{display:block;height:100%;background:var(--ink);border-radius:9px}' +
   '.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tbl th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}.tbl td.n{text-align:right;white-space:nowrap}.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:16px;background:var(--card)}' +
-  '.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line2);white-space:nowrap}.t-novo{background:#2563EB;color:#fff;border-color:#2563EB}.t-pago,.t-no_ar{background:#16A34A;color:#fff;border-color:#16A34A}.t-proposta{background:#F2C21B;color:#000;border-color:#F2C21B}.t-perdido{opacity:.6}' +
+  '.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line2);white-space:nowrap}.t-novo{background:#2563EB;color:#fff;border-color:#2563EB}.t-pago,.t-no_ar{background:#16A34A;color:#fff;border-color:#16A34A}.t-proposta{background:#F2C21B;color:#000;border-color:#F2C21B}.t-perdido{opacity:.6}.t-robo{background:rgba(249,115,22,.14);color:#EA580C;border-color:rgba(249,115,22,.5);font-size:11px;padding:1px 7px;margin-left:4px}.t-vpn{background:rgba(124,58,237,.12);color:#7C3AED;border-color:rgba(124,58,237,.45);font-size:11px;padding:1px 7px;margin-top:3px;white-space:normal}.tbl .org{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}' +
   'form.f{display:grid;gap:10px}form.f label{display:grid;gap:5px;font-weight:600;font-size:14px}form.f input,form.f select,form.f textarea{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:9px 11px;min-height:42px;width:100%}form.f textarea{min-height:90px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}' +
   '.filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 12px}.filtros label{display:grid;gap:4px;font-size:13px;color:var(--muted)}.filtros input,.filtros select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px}' +
   '.chart{width:100%;height:auto;display:block}.chart rect{fill:var(--ink)}.chart .d{fill:#F07A1F}.chart text{fill:var(--muted);font-size:10px}.erro{color:#F87171}.ok{border-color:#22C55E}.logo-prev{max-width:180px;max-height:90px;border-radius:10px;background:#fff;padding:6px}.pg{display:flex;gap:8px;margin:12px 0}';
@@ -545,38 +546,60 @@ function telaGeral(base, q) {
 
 function filtrarVisitas(q) {
   const d = [1, 7, 30, 90].indexOf(+q.get('d')) >= 0 ? +q.get('d') : 1;
-  const meio = q.get('meio') || '', busca = (q.get('q') || '').toLowerCase().slice(0, 80), tipo = q.get('ev') || 'view';
-  const evs = V.eventos(d).filter((e) => (tipo === 'todos' ? e.ev !== 'pulse' : e.ev === tipo) && (!meio || e.meio === meio) &&
-    (!busca || [e.ip, e.p, e.fonte, e.ref, e.q, e.geo && e.geo.c, e.ad, e.k, e.emp, e.cnpj, e.v].some((x) => x && String(x).toLowerCase().indexOf(busca) >= 0)));
-  return { d: d, meio: meio, busca: busca, tipo: tipo, evs: evs };
+  const meio = q.get('meio') || '', busca = (q.get('q') || '').toLowerCase().slice(0, 80), tipo = q.get('ev') || 'view', quem = ['p', 'r'].indexOf(q.get('quem')) >= 0 ? q.get('quem') : '';
+  const evs = V.eventos(d).filter((e) => {
+    if (!(tipo === 'todos' ? e.ev !== 'pulse' : e.ev === tipo) || (meio && e.meio !== meio)) return false;
+    const rd = e.ip ? GEO.asn(e.ip) : null;
+    if (quem && (quem === 'r') !== !!(rd && rd.dc)) return false;
+    return !busca || [e.ip, e.p, e.fonte, e.ref, e.q, e.geo && e.geo.c, e.geo && e.geo.e, e.geo && GEO.paisNome(e.geo.p), rd && rd.org, rd && 'as' + rd.n, e.ad, e.k, e.emp, e.cnpj, e.v].some((x) => x && String(x).toLowerCase().indexOf(busca) >= 0);
+  });
+  return { d: d, meio: meio, busca: busca, tipo: tipo, quem: quem, evs: evs };
 }
 const hora = (t) => new Date(t - 3 * 3600000).toISOString().replace('T', ' ').slice(0, 19).split(' ').map((s, i) => (i ? s : s.split('-').reverse().join('/'))).join(' ');
+// local do IP em duas linhas: cidade e estado/região; país por extenso embaixo
+function localHtml(g) {
+  if (!g || !(g.c || g.e || g.p)) return '–';
+  const l1 = g.p === 'BR' ? (g.c ? g.c + ' / ' + g.e : g.e ? 'Estado: ' + g.e : 'Brasil') : [g.c, g.e && g.e !== g.c ? g.e : ''].filter(Boolean).join(', ') || GEO.paisNome(g.p);
+  return esc(l1) + '<div class="muted">' + esc(GEO.paisNome(g.p) + (g.p ? ' (' + g.p + ')' : '')) + '</div>';
+}
+// provedor/rede do IP (ASN) e se é rede de servidor: acesso daí quase sempre é robô
+function redeHtml(ip) {
+  const rd = ip ? GEO.asn(ip) : null;
+  if (!rd) return '<span class="muted">' + (ip && !GEO.prontoAsn() ? 'base baixando…' : '–') + '</span>';
+  return '<span class="org" title="' + esc(rd.org) + '">' + esc(rd.org || 'AS' + rd.n) + '</span><div class="muted">AS' + rd.n + (rd.dc ? ' <span class="tag t-robo" title="Rede de servidor ou nuvem: acesso daqui quase sempre é robô (pré-visualização de link, verificador de anúncio, rastreador), mesmo com cara de celular">servidor · provável robô</span>' : '') + '</div>';
+}
+function aparelhoHtml(e) {
+  const extra = [e.lg, e.tz, e.tela].filter(Boolean).join(' · ');
+  const fuso = GEO.fusoNaoBate(e.tz, e.geo && e.geo.p);
+  return esc(e.dev || '–') + (e.so ? '<div class="muted">' + esc([e.mod, e.ver || e.so, e.nav].filter(Boolean).join(' · ')) + '</div>' : '') + (extra ? '<div class="muted">' + esc(extra) + '</div>' : '') + (fuso ? '<div><span class="tag t-vpn">' + esc(fuso) + '</span></div>' : '');
+}
 const EV = { view: 'Visita', ad: 'Clique em anúncio', adv: 'Anúncio visto', clk: 'Clique', cnpj: 'CNPJ consultado', pulse: 'Presença' };
 
 function telaVisitas(base, q) {
   const f = filtrarVisitas(q);
   const pag = Math.max(1, parseInt(q.get('pag') || '1', 10) || 1), por = 100;
   const pedaco = f.evs.slice((pag - 1) * por, pag * por);
-  const qs = (o) => { const p = new URLSearchParams({ d: f.d, meio: f.meio, q: f.busca, ev: f.tipo }); Object.keys(o).forEach((k) => p.set(k, o[k])); return p.toString(); };
+  const qs = (o) => { const p = new URLSearchParams({ d: f.d, meio: f.meio, q: f.busca, ev: f.tipo, quem: f.quem }); Object.keys(o).forEach((k) => p.set(k, o[k])); return p.toString(); };
   const corpo = '<form class="filtros" method="get" action="' + esc(base) + '/visitas">' +
     '<label>Período<select name="d">' + [[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']].map(([v, t]) => '<option value="' + v + '"' + (v === f.d ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
     '<label>Origem<select name="meio"><option value="">Todas</option>' + Object.keys(MEIO).map((k) => '<option value="' + k + '"' + (k === f.meio ? ' selected' : '') + '>' + MEIO[k] + '</option>').join('') + '</select></label>' +
     '<label>Tipo<select name="ev">' + [['view', 'Visitas'], ['ad', 'Cliques em anúncio'], ['adv', 'Anúncios vistos'], ['clk', 'Cliques no site'], ['cnpj', 'CNPJs consultados'], ['todos', 'Tudo (sem os sinais de presença)']].map(([v, t]) => '<option value="' + v + '"' + (v === f.tipo ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
-    '<label>Procurar (IP, página, cidade…)<input name="q" value="' + esc(f.busca) + '"></label><button class="btn" type="submit">Filtrar</button>' +
+    '<label>Quem<select name="quem">' + [['', 'Todos'], ['p', 'Só pessoas'], ['r', 'Só servidores / robôs']].map(([v, t]) => '<option value="' + v + '"' + (v === f.quem ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+    '<label>Procurar (IP, página, cidade, país, provedor…)<input name="q" value="' + esc(f.busca) + '"></label><button class="btn" type="submit">Filtrar</button>' +
     '<a class="btn" href="' + esc(base) + '/visitas.csv?' + esc(qs({})) + '">Baixar CSV</a></form>' +
     '<p class="muted">' + fmt(f.evs.length) + ' registros. IPs com mais de ' + V.DIAS_IP + ' dias são apagados automaticamente.</p>' +
-    '<div class="scroll"><table class="tbl"><thead><tr><th>Quando</th><th>IP</th><th>Local aprox.</th><th>Origem</th><th>Busca / link</th><th>Página</th><th>Aparelho</th>' + (f.tipo !== 'view' ? '<th>Evento</th>' : '') + '</tr></thead><tbody>' +
-    (pedaco.length ? pedaco.map((e) => '<tr><td>' + esc(hora(e.t)) + '</td><td>' + ((e.v || e.ip) ? '<a href="' + esc(base) + '/pessoa?id=' + encodeURIComponent(e.v || e.ip) + '" title="Ficha do visitante">' + esc(e.ip || '(apagado)') + '</a>' : esc(e.ip || '(apagado)')) + '</td><td>' + esc(e.geo ? [e.geo.c, e.geo.e, e.geo.p].filter(Boolean).join(', ') : '–') + '</td><td>' + esc(e.fonte) + '<div class="muted">' + esc(MEIO[e.meio] || e.meio) + '</div></td>' +
-      '<td>' + esc(e.q || (e.utm ? [e.utm.s, e.utm.m, e.utm.c].filter(Boolean).join(' / ') : e.ref || '–')) + '</td><td>' + esc(e.p) + '</td><td>' + esc(e.dev || '–') + (e.so ? '<div class="muted">' + esc([e.mod, e.ver || e.so, e.nav].filter(Boolean).join(' · ')) + '</div>' : '') + '</td>' + (f.tipo !== 'view' ? '<td>' + esc((EV[e.ev] || e.ev) + (e.ad ? ': ' + e.ad : e.ev === 'clk' ? ': ' + (e.x === 'mapa' ? 'mapa · ' : '') + (e.k || e.h) : e.ev === 'cnpj' ? ': ' + (e.emp || e.cnpj) : '')) + '</td>' : '') + '</tr>').join('')
-      : '<tr><td colspan="8" class="muted">Nenhuma visita registrada neste filtro.</td></tr>') + '</tbody></table></div>' +
+    '<div class="scroll"><table class="tbl"><thead><tr><th>Quando</th><th>IP</th><th>Local aprox.</th><th>Provedor</th><th>Origem</th><th>Busca / link</th><th>Página</th><th>Aparelho</th>' + (f.tipo !== 'view' ? '<th>Evento</th>' : '') + '</tr></thead><tbody>' +
+    (pedaco.length ? pedaco.map((e) => '<tr><td>' + esc(hora(e.t)) + '</td><td>' + ((e.v || e.ip) ? '<a href="' + esc(base) + '/pessoa?id=' + encodeURIComponent(e.v || e.ip) + '" title="Ficha do visitante">' + esc(e.ip || '(apagado)') + '</a>' : esc(e.ip || '(apagado)')) + '</td><td>' + localHtml(e.geo) + '</td><td>' + redeHtml(e.ip) + '</td><td>' + esc(e.fonte) + '<div class="muted">' + esc(MEIO[e.meio] || e.meio) + '</div></td>' +
+      '<td>' + esc(e.q || (e.utm ? [e.utm.s, e.utm.m, e.utm.c].filter(Boolean).join(' / ') : e.ref || '–')) + '</td><td>' + esc(e.p) + '</td><td>' + aparelhoHtml(e) + '</td>' + (f.tipo !== 'view' ? '<td>' + esc((EV[e.ev] || e.ev) + (e.ad ? ': ' + e.ad : e.ev === 'clk' ? ': ' + (e.x === 'mapa' ? 'mapa · ' : '') + (e.k || e.h) : e.ev === 'cnpj' ? ': ' + (e.emp || e.cnpj) : '')) + '</td>' : '') + '</tr>').join('')
+      : '<tr><td colspan="9" class="muted">Nenhuma visita registrada neste filtro.</td></tr>') + '</tbody></table></div>' +
     '<div class="pg">' + (pag > 1 ? '<a class="btn" href="' + esc(base) + '/visitas?' + esc(qs({ pag: pag - 1 })) + '">← Mais novas</a>' : '') + (pag * por < f.evs.length ? '<a class="btn" href="' + esc(base) + '/visitas?' + esc(qs({ pag: pag + 1 })) + '">Mais antigas →</a>' : '') + '</div>';
   return tela(base, '/visitas', 'Visitas', corpo);
 }
 function csvVisitas(q) {
   const f = filtrarVisitas(q);
   const c = (v) => { let s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  return '﻿' + ['quando;ip;cidade;estado;pais;meio;origem;busca;utm_source;utm_medium;utm_campaign;pagina;aparelho;sistema;navegador;evento;anuncio'].concat(
-    f.evs.map((e) => [hora(e.t), e.ip, e.geo && e.geo.c, e.geo && e.geo.e, e.geo && e.geo.p, e.meio, e.fonte, e.q, e.utm && e.utm.s, e.utm && e.utm.m, e.utm && e.utm.c, e.p, e.dev, e.so, e.nav, e.ev, e.ad].map(c).join(';'))).join('\r\n');
+  return '﻿' + ['quando;ip;cidade;estado;pais;provedor;asn;servidor;meio;origem;busca;utm_source;utm_medium;utm_campaign;pagina;aparelho;sistema;navegador;idioma;fuso;tela;evento;anuncio'].concat(
+    f.evs.map((e) => { const rd = e.ip ? GEO.asn(e.ip) : null; return [hora(e.t), e.ip, e.geo && e.geo.c, e.geo && e.geo.e, e.geo && GEO.paisNome(e.geo.p), rd && rd.org, rd && rd.n, rd ? (rd.dc ? 'sim' : 'não') : '', e.meio, e.fonte, e.q, e.utm && e.utm.s, e.utm && e.utm.m, e.utm && e.utm.c, e.p, e.dev, e.so, e.nav, e.lg, e.tz, e.tela, e.ev, e.ad].map(c).join(';'); })).join('\r\n');
 }
 
 function telaCRM(base, q) {

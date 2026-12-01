@@ -10,7 +10,6 @@ const V = require('./visitas');
 
 const AGORA_MS = 3 * 60000, RECENTE_MS = 30 * 60000, PAUSA_MS = 30 * 60000;
 const MEIO = { busca: 'Busca', social: 'Rede social', direto: 'Link direto / app', site: 'Outro site', campanha: 'Campanha', interno: 'Navegação interna' };
-const PAISES = { BR: 'Brasil', US: 'Estados Unidos', PT: 'Portugal', AR: 'Argentina', PY: 'Paraguai', UY: 'Uruguai', CL: 'Chile', BO: 'Bolívia', PE: 'Peru', CO: 'Colômbia', MX: 'México', CA: 'Canadá', GB: 'Reino Unido', DE: 'Alemanha', FR: 'França', ES: 'Espanha', IT: 'Itália', NL: 'Holanda', IE: 'Irlanda', SE: 'Suécia', PL: 'Polônia', JP: 'Japão', CN: 'China', IN: 'Índia', SG: 'Singapura', AU: 'Austrália' };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
@@ -26,11 +25,7 @@ function duracao(ms) {
 }
 function ha(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'agora' : m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.round(m / 60) + ' h' : 'há ' + Math.round(m / 1440) + ' d'; }
 const cnpjFmt = (c) => String(c).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
-function lugar(g) {
-  if (!g) return 'Local desconhecido';
-  if (g.p === 'BR') return g.c ? g.c + ' / ' + g.e : (g.e ? 'Estado: ' + g.e : 'Brasil');
-  return (PAISES[g.p] || g.p || 'Exterior') + (g.c ? ' · ' + g.c : '');
-}
+function lugar(g) { return require('./geoip').lugarTxt(g) || 'Local desconhecido'; }
 function pagina(p) {
   p = String(p || '/');
   if (p === '/' || p === '/tempo-e-chuva-leve.html') return 'Mapa (página inicial)';
@@ -84,7 +79,7 @@ function ficha(sess, hist) {
   const adsV = sess.filter((e) => e.ev === 'adv').length, adsC = sess.filter((e) => e.ev === 'ad').length;
   const atual = [...sess].reverse().find((e) => e.ev === 'view' || e.ev === 'pulse');
   return {
-    id: chave(sess[0]), porIp: !sess[0].v, ip: ult.ip || (vu && vu.ip) || '', geo: geo, lugar: lugar(geo),
+    id: chave(sess[0]), porIp: !sess[0].v, ip: ult.ip || (vu && vu.ip) || '', geo: geo, lugar: lugar(geo), rede: require('./geoip').asn(ult.ip || (vu && vu.ip)),
     dev: vu && vu.dev, so: vu && vu.so, ver: vu && vu.ver, mod: vu && vu.mod, nav: vu && vu.nav, tela: vu && vu.tela, lg: vu && vu.lg, tz: vu && vu.tz,
     inicio: ini, ultimo: fim, dur: fim - ini, agora: Date.now() - fim <= AGORA_MS,
     views: views.length, entrada: v0 ? v0.p : null, meio: v0 && v0.meio, fonte: v0 && v0.fonte, q: v0 && v0.q, utm: v0 && v0.utm, ref: v0 && v0.ref,
@@ -139,7 +134,7 @@ const CSS = `
 .pess-l2{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:13.5px}
 .pess-l2 b{color:var(--soft);font-weight:600}
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--soft)}
-.tag.novo{border-color:rgba(59,130,246,.5);color:#60A5FA}.tag.volta{border-color:rgba(34,197,94,.45);color:#4ADE80}.tag.cnpj{border-color:rgba(245,158,11,.5);color:#FBBF24}
+.tag.novo{border-color:rgba(59,130,246,.5);color:#60A5FA}.tag.volta{border-color:rgba(34,197,94,.45);color:#4ADE80}.tag.cnpj{border-color:rgba(245,158,11,.5);color:#FBBF24}.tag.robo{border-color:rgba(249,115,22,.55);color:#FB923C}
 .pess-b{padding:12px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
 .pess-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:0;font-size:13.5px}
 .pess-dl dt{color:var(--muted)}.pess-dl dd{margin:0;overflow-wrap:anywhere}
@@ -176,7 +171,7 @@ function trilhaHtml(tr, max) {
 }
 function dlHtml(f) {
   const lin = (k, v) => (v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : '');
-  return '<dl class="pess-dl">' + lin('Local', f.lugar) + lin('IP', f.ip) + lin('Aparelho', aparelho(f)) + lin('Tela', f.tela) + lin('Idioma', f.lg) + lin('Fuso', f.tz) +
+  return '<dl class="pess-dl">' + lin('Local', f.lugar) + lin('IP', f.ip) + lin('Provedor', f.rede ? (f.rede.org || '') + ' (AS' + f.rede.n + ')' + (f.rede.dc ? ' · rede de servidor: provável robô' : '') : '') + lin('Atenção', f.geo && require('./geoip').fusoNaoBate(f.tz, f.geo.p)) + lin('Aparelho', aparelho(f)) + lin('Tela', f.tela) + lin('Idioma', f.lg) + lin('Fuso', f.tz) +
     lin('Chegou por', origemTxt(f)) + lin('Entrou em', f.entrada ? pagina(f.entrada) : '') + lin('Veio de', f.ref && f.meio !== 'interno' ? f.ref : '') +
     lin('Tempo no site', duracao(f.dur) + ' (desde ' + hhmm(f.inicio) + ')') + lin('Páginas', fmt(f.views)) + lin('Cliques', fmt(f.cliques)) +
     lin('Anúncios', f.adsV || f.adsC ? fmt(f.adsV) + ' vistos, ' + fmt(f.adsC) + ' clicados' : '') +
@@ -185,7 +180,7 @@ function dlHtml(f) {
 }
 
 function pessoaHtml(f, base, aberta) {
-  const tags = (f.dias > 1 ? '<span class="tag volta">voltou · ' + f.dias + 'º dia</span>' : '<span class="tag novo">novo</span>') + (f.cnpjs.length ? '<span class="tag cnpj">' + f.cnpjs.length + (f.cnpjs.length === 1 ? ' CNPJ' : ' CNPJs') + '</span>' : '');
+  const tags = (f.dias > 1 ? '<span class="tag volta">voltou · ' + f.dias + 'º dia</span>' : '<span class="tag novo">novo</span>') + (f.rede && f.rede.dc ? '<span class="tag robo" title="Rede de servidor ou nuvem">provável robô</span>' : '') + (f.cnpjs.length ? '<span class="tag cnpj">' + f.cnpjs.length + (f.cnpjs.length === 1 ? ' CNPJ' : ' CNPJs') + '</span>' : '');
   return '<details class="pess" data-id="' + esc(f.id) + '"' + (aberta ? ' open' : '') + '><summary>' +
     '<div class="pess-l1"><span class="' + (f.agora ? 'onl-vivo' : 'onl-off') + '"></span>' + esc(f.lugar) + tags + '</div>' +
     '<div class="pess-l2"><span>' + esc(aparelho(f) || 'Aparelho desconhecido') + '</span><span>' + esc(origemTxt(f)) + '</span>' +

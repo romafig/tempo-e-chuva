@@ -164,12 +164,13 @@ function lerDia(d) {
   const f = path.join(DIR, d + '.jsonl');
   let st; try { st = fs.statSync(f); } catch (e) { return []; }
   const c = CACHE.get(d);
-  if (c && c.mtime === st.mtimeMs) return c.linhas;
+  if (c && c.mtime === st.mtimeMs && c.gv === GEO.versao()) return c.linhas;
   const linhas = [];
   fs.readFileSync(f, 'utf8').split('\n').forEach((l) => { if (l) { try { linhas.push(JSON.parse(l)); } catch (e) { /* linha quebrada */ } } });
   // visitas gravadas antes da base de localização: completa na leitura (o arquivo não muda)
-  linhas.forEach((e) => { if (!e.geo && e.ip) { const g = geoDe(e.ip); if (g) e.geo = g; } });
-  CACHE.set(d, { mtime: st.mtimeMs, linhas: linhas });
+  // e as de fora do Brasil gravadas quando a base só tinha o país: completa com cidade e região
+  linhas.forEach((e) => { if (e.ip && (!e.geo || (e.geo.p && e.geo.p !== 'BR' && !e.geo.c))) { const g = geoDe(e.ip); if (g) e.geo = g; } });
+  CACHE.set(d, { mtime: st.mtimeMs, gv: GEO.versao(), linhas: linhas });
   if (CACHE.size > 120) CACHE.delete(CACHE.keys().next().value);
   return linhas;
 }
@@ -205,7 +206,7 @@ function resumo(nDias) {
     fontes: conta(ext, (e) => e.fonte),
     termos: conta(views, (e) => e.q),
     paginas: conta(views, (e) => e.p),
-    cidades: conta(views, (e) => (!e.geo ? '' : e.geo.c || e.geo.e ? [e.geo.c, e.geo.e].filter(Boolean).join(' / ') : e.geo.p ? 'Fora do Brasil (' + e.geo.p + ')' : '')),
+    cidades: conta(views, (e) => (!e.geo ? '' : e.geo.p && e.geo.p !== 'BR' ? 'Fora do Brasil (' + GEO.paisNome(e.geo.p) + ')' : e.geo.c || e.geo.e ? [e.geo.c, e.geo.e].filter(Boolean).join(' / ') : '')),
     aparelhos: conta(views, (e) => e.dev),
     sistemas: conta(views, (e) => e.so),
     anuncios: ads

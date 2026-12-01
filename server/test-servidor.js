@@ -61,7 +61,7 @@ const paginas = require('./paginas');
   assert.deepStrictEqual(GI.campos('1.0.0.0,1.0.0.255,SA,BR,"São Paulo","Herval d\'Oeste",-1,2'), ['1.0.0.0', '1.0.0.255', 'SA', 'BR', 'São Paulo', "Herval d'Oeste", '-1', '2']);
   const linhasCsv = [];
   for (let i = 0; i < 1100; i++) linhasCsv.push('10.' + (i >> 8) + '.' + (i & 255) + '.0,10.' + (i >> 8) + '.' + (i & 255) + '.255,EU,' + (i % 2 ? 'FR' : 'DE') + ',,,0,0');
-  linhasCsv.push('186.217.204.0,186.217.207.255,SA,BR,"São Paulo",Jaboticabal,0,0', '186.217.208.0,186.217.208.255,SA,BR,"Federal District",Brasília,0,0');
+  linhasCsv.push('34.116.0.0,34.116.255.255,EU,PL,Mazovia,Warsaw,52.23,21.01', '186.217.204.0,186.217.207.255,SA,BR,"São Paulo",Jaboticabal,0,0', '186.217.208.0,186.217.208.255,SA,BR,"Federal District",Brasília,0,0');
   for (let i = 0; i < 1100; i++) linhasCsv.push('2001:' + i.toString(16) + '::,2001:' + i.toString(16) + ':ffff:ffff:ffff:ffff:ffff:ffff,EU,' + (i % 2 ? 'DE' : 'FR') + ',,,0,0');
   linhasCsv.push('2804:3ed8:bac5::,2804:3ed8:bac5:ffff:ffff:ffff:ffff:ffff,SA,BR,"Minas Gerais","Teófilo Otoni",0,0');
   await GI.montar(require('stream').Readable.from(linhasCsv.join('\n') + '\n'));
@@ -74,6 +74,21 @@ const paginas = require('./paginas');
   assert.deepStrictEqual(GI.geo('2001:3::1'), { c: '', e: '', p: 'DE' });
   assert.strictEqual(GI.geo('lixo'), null);
   assert.deepStrictEqual(GI.coord(GI.geo('186.217.205.9')), [0, 0]);
+  // fora do Brasil também vem cidade e região, e o nome do país em português
+  assert.deepStrictEqual(GI.geo('34.116.9.9'), { c: 'Warsaw', e: 'Mazovia', p: 'PL' });
+  assert.deepStrictEqual(GI.coord(GI.geo('34.116.9.9')), [52.23, 21.01]);
+  assert.strictEqual(GI.paisNome('PL'), 'Polônia');
+  // provedor (ASN) do IP: rede de nuvem marcada como provável robô
+  assert.strictEqual(GI.asn('34.116.9.9'), null, 'sem base de provedor ainda');
+  const linhasAsn = [];
+  for (let i = 0; i < 1100; i++) linhasAsn.push('10.' + (i >> 8) + '.' + (i & 255) + '.0,10.' + (i >> 8) + '.' + (i & 255) + '.255,' + (64512 + (i % 2)) + ',Rede ' + (i % 2));
+  linhasAsn.push('34.116.0.0,34.118.255.255,396982,"Google LLC"', '177.0.0.0,177.0.255.255,18881,"TELEFÔNICA BRASIL S.A"');
+  for (let i = 0; i < 1100; i++) linhasAsn.push('2001:' + i.toString(16) + '::,2001:' + i.toString(16) + ':ffff:ffff:ffff:ffff:ffff:ffff,' + (64512 + (i % 2)) + ',Rede ' + (i % 2));
+  await GI.montar(require('stream').Readable.from(linhasAsn.join('\n') + '\n'), 'asn');
+  GI.carregar();
+  assert.deepStrictEqual(GI.asn('34.118.96.97'), { n: 396982, org: 'Google LLC', dc: true });
+  assert.deepStrictEqual(GI.asn('177.0.3.4'), { n: 18881, org: 'TELEFÔNICA BRASIL S.A', dc: false });
+  assert.deepStrictEqual(GI.geo('186.217.205.9'), { c: 'Jaboticabal', e: 'SP', p: 'BR' }, 'base de cidade continua carregada');
   // globo da central: divisas dos estados tiradas da malha do IBGE e pontos com a posição do município
   const GL = require('./globo');
   const dv = GL.divisas();
