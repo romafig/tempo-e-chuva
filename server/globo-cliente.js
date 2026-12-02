@@ -90,7 +90,7 @@ function GT(box, O) {
   var L0 = O.lugar || null;
   var lon0 = L0 ? L0.lon : -50, lat0 = L0 ? Math.max(-60, Math.min(60, L0.lat)) : -12;
   var ZMIN = 0.75, ZMAX = 8, z = L0 ? 2 : 1, zAlvo = z;
-  var W = 0, H = 0, dpr = 1, R0 = 100, E = [1, 0, 0], N = [0, 1, 0], K = [0, 0, 1];
+  var W = 0, H = 0, dpr = 1, gd = 1, gq = 1, lento = 0, tDes = 0, R0 = 100, E = [1, 0, 0], N = [0, 1, 0], K = [0, 0, 1];
   var sujo = true, vivo = true, visivel = true, raf = 0, mexendo = 0;
   function base() {
     var cl = Math.cos(lon0 * D), sl = Math.sin(lon0 * D), cp = Math.cos(lat0 * D), sp = Math.sin(lat0 * D);
@@ -100,9 +100,12 @@ function GT(box, O) {
     var w = box.clientWidth, h = box.clientHeight; if (w < 20 || h < 20) return false;
     var px = w * h, d = Math.min(window.devicePixelRatio || 1, 2);
     if (px * d * d > 2.6e6) d = Math.max(1, Math.sqrt(2.6e6 / px)); // celular grande: menos pixels, mesmo visual
-    if (w === W && h === H && d === dpr) return true;
-    W = w; H = h; dpr = d; R0 = Math.min(w, h) / 2 - 22;
-    [gcv, ocv].forEach(function (c) { c.width = Math.round(w * d); c.height = Math.round(h * d); });
+    // a placa de vídeo calcula cada pixel do globo: limita a quantidade (tela grande ou placa fraca não trava a página)
+    var g = Math.min(d, Math.sqrt((grosso ? 0.9e6 : 1.5e6) / px)) * gq;
+    if (w === W && h === H && d === dpr && g === gd) return true;
+    W = w; H = h; dpr = d; gd = g; R0 = Math.min(w, h) / 2 - 22;
+    ocv.width = Math.round(w * d); ocv.height = Math.round(h * d);
+    gcv.width = Math.round(w * g); gcv.height = Math.round(h * g);
     // o rastro do vento é redesenhado a cada quadro: em resolução menor ele custa 2 a 3 vezes menos e parece igual
     tdpr = Math.min(d, 1.25); tcv.width = Math.round(w * tdpr); tcv.height = Math.round(h * tdpr);
     gl.viewport(0, 0, gcv.width, gcv.height);
@@ -369,7 +372,7 @@ function GT(box, O) {
   // ---------- desenho ----------
   var tmp = [0, 0, 0];
   function desenhaGL() {
-    var r = raio() * dpr;
+    var r = raio() * gd;
     gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.enableVertexAttribArray(aL); gl.vertexAttribPointer(aL, 2, gl.FLOAT, false, 0, 0);
     gl.uniform2f(U.uC, gcv.width / 2, gcv.height / 2); gl.uniform1f(U.uR, r);
     gl.uniform3f(U.uE, E[0], E[1], E[2]); gl.uniform3f(U.uN, N[0], N[1], N[2]); gl.uniform3f(U.uK, K[0], K[1], K[2]);
@@ -383,7 +386,7 @@ function GT(box, O) {
     gl.useProgram(lp); gl.enableVertexAttribArray(aP); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform3f(UL.uE, E[0], E[1], E[2]); gl.uniform3f(UL.uN, N[0], N[1], N[2]); gl.uniform3f(UL.uK, K[0], K[1], K[2]);
     gl.uniform2f(UL.uS, raio() / (W / 2), raio() / (H / 2));
-    var px = 2 / gcv.width, py = 2 / gcv.height, grossa = dpr >= 1.4 || z > 3;
+    var px = 2 / gcv.width, py = 2 / gcv.height, grossa = gd >= 1.4 || z > 3;
     function lin(o, a, c, passes) {
       if (!o || !o.n) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
@@ -515,10 +518,10 @@ function GT(box, O) {
 
   // ---------- laço de quadros ----------
   var fling = null, tUlt = 0;
-  function pede() { if (!raf && vivo && visivel) raf = requestAnimationFrame(quadro); }
+  function pede() { if (!raf && vivo && visivel) { tDes = performance.now(); raf = requestAnimationFrame(quadro); } }
   function quadro(t) {
     raf = 0; if (!vivo || !visivel) return;
-    if (!W && !medir()) { raf = requestAnimationFrame(quadro); return; }
+    if (!W && !medir()) { tDes = performance.now(); raf = requestAnimationFrame(quadro); return; }
     var dt = tUlt ? Math.min(50, t - tUlt) : 16; tUlt = t;
     var anim = false;
     if (fling) {
@@ -529,7 +532,10 @@ function GT(box, O) {
     if (Math.abs(zAlvo - z) > 0.002) { z += (zAlvo - z) * Math.min(1, dt / 70); if (Math.abs(zAlvo - z) <= 0.002) z = zAlvo; sujo = true; anim = true; }
     movendo = anim || voo;
     var mudou = sujo;
-    if (sujo) { base(); desenhaGL(); desenhaOv(); sujo = false; }
+    if (sujo) {
+      if (tDes && (anim || mexendo) && !document.hidden) { var iv = performance.now() - tDes; lento = iv > 45 ? lento + 1 : Math.max(0, lento - 1); if (lento > 12 && gq > 0.5) { gq = Math.max(0.5, gq * 0.75); lento = 0; medir(); } }
+      tDes = 0; base(); desenhaGL(); desenhaOv(); sujo = false;
+    }
     // enquanto a página rola, o vento espera (a rolagem fica lisa); no celular, 30 quadros por segundo bastam
     var part;
     if (mexendo || anim) { if (rastro) { tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tcv.width, tcv.height); rastro = false; } part = false; }
@@ -538,7 +544,7 @@ function GT(box, O) {
       part = pula ? !!(P && CAM[cam][5]) : particulas(mudou);
       if (part) rastro = true;
     }
-    if (anim || part) raf = requestAnimationFrame(quadro);
+    if (anim || part) { tDes = performance.now(); raf = requestAnimationFrame(quadro); }
     else tUlt = 0;
     // parou de mexer: aí sim desenha os números das estações
     if ((anim || mexendo) && t - tFoco > 300) { tFoco = t; foca(false); }
@@ -670,7 +676,7 @@ function GT(box, O) {
 
   return {
     tem: function (c) { return !!CAM[c]; },
-    estado: function () { return { z: z, mexendo: mexendo, movendo: movendo, voo: voo, fimMov: fimMov, est: ESTS.length, det: DET ? [DET.lonA, DET.latT, DET.sl, DET.sa] : null, vis: uVis.length, ver: M && M.ver }; },
+    estado: function () { return { z: z, mexendo: mexendo, movendo: movendo, voo: voo, fimMov: fimMov, est: ESTS.length, det: DET ? [DET.lonA, DET.latT, DET.sl, DET.sa] : null, vis: uVis.length, ver: M && M.ver, gd: gd, gq: gq, px: [gcv.width, gcv.height] }; },
     camada: function (c) { if (!CAM[c]) return false; if (c !== cam) { cam = c; P = null; campo(); sujo = true; pede(); } if (O.info) O.info(CAM[cam][6] + SO); return true; },
     zoom: function (k) { fling = null; zoomPara(zAlvo * k); },
     lugar: function (l) {
