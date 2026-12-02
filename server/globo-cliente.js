@@ -24,6 +24,9 @@ function GT(box, O) {
   wrap.appendChild(gcv); wrap.appendChild(tcv); wrap.appendChild(ocv); wrap.appendChild(leg); wrap.appendChild(est); wrap.appendChild(card);
   box.appendChild(wrap);
   var octx = ocv.getContext('2d'), tctx = tcv.getContext('2d');
+  // sem aceleração de vídeo (o navegador desenha o 3D no processador): começa com bem menos pixels
+  var REND = ''; try { var ri = gl.getExtension('WEBGL_debug_renderer_info'); REND = ri ? String(gl.getParameter(ri.UNMASKED_RENDERER_WEBGL)) : ''; } catch (e) {}
+  var SOFT = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(REND);
 
   // ---------- camadas ----------
   // [grandeza, mínimo, máximo, unidade, cores [valor, cor, opacidade], partículas de vento, texto]
@@ -90,7 +93,7 @@ function GT(box, O) {
   var L0 = O.lugar || null;
   var lon0 = L0 ? L0.lon : -50, lat0 = L0 ? Math.max(-60, Math.min(60, L0.lat)) : -12;
   var ZMIN = 0.75, ZMAX = 8, z = L0 ? 2 : 1, zAlvo = z;
-  var W = 0, H = 0, dpr = 1, gd = 1, gq = 1, lento = 0, tDes = 0, R0 = 100, E = [1, 0, 0], N = [0, 1, 0], K = [0, 0, 1];
+  var W = 0, H = 0, dpr = 1, gd = 1, gq = SOFT ? 0.4 : 1, lento = 0, tDes = 0, R0 = 100, E = [1, 0, 0], N = [0, 1, 0], K = [0, 0, 1];
   var sujo = true, vivo = true, visivel = true, raf = 0, mexendo = 0;
   function base() {
     var cl = Math.cos(lon0 * D), sl = Math.sin(lon0 * D), cp = Math.cos(lat0 * D), sp = Math.sin(lat0 * D);
@@ -533,7 +536,7 @@ function GT(box, O) {
     movendo = anim || voo;
     var mudou = sujo;
     if (sujo) {
-      if (tDes && (anim || mexendo) && !document.hidden) { var iv = performance.now() - tDes; lento = iv > 45 ? lento + 1 : Math.max(0, lento - 1); if (lento > 12 && gq > 0.5) { gq = Math.max(0.5, gq * 0.75); lento = 0; medir(); } }
+      if (tDes && (anim || mexendo) && !document.hidden) { var iv = performance.now() - tDes; lento = iv > 50 ? lento + 1 : Math.max(0, lento - 1); if (lento > 4 && gq > 0.3) { gq = Math.max(0.3, gq * 0.7); lento = 0; medir(); } }
       tDes = 0; base(); desenhaGL(); desenhaOv(); sujo = false;
     }
     // enquanto a página rola, o vento espera (a rolagem fica lisa); no celular, 30 quadros por segundo bastam
@@ -544,7 +547,8 @@ function GT(box, O) {
       part = pula ? !!(P && CAM[cam][5]) : particulas(mudou);
       if (part) rastro = true;
     }
-    if (anim || part) { tDes = performance.now(); raf = requestAnimationFrame(quadro); }
+    // um só laço de quadros: se algo já pediu o próximo quadro (giro, zoom, pedaço novo), não pede outro (antes os laços se multiplicavam e travavam a página)
+    if (anim || part) { if (!raf) { tDes = performance.now(); raf = requestAnimationFrame(quadro); } }
     else tUlt = 0;
     // parou de mexer: aí sim desenha os números das estações
     if ((anim || mexendo) && t - tFoco > 300) { tFoco = t; foca(false); }
@@ -640,7 +644,7 @@ function GT(box, O) {
       var d = (tmp[0] - sx) * (tmp[0] - sx) + (tmp[1] - sy) * (tmp[1] - sy);
       if (d < bd) { bd = d; best = i; }
     }
-    if (best < 0) { fecha(); if (O.info) O.info(null); return; }
+    if (best < 0) { fecha(); if (O.info) O.info(CAM[cam][6] + SO); return; }
     sel = best; var e = ESTS[best];
     var linhas = [];
     if (e[3] != null) linhas.push(['Temperatura', fmt(e[3]) + ' °C']);
@@ -676,7 +680,7 @@ function GT(box, O) {
 
   return {
     tem: function (c) { return !!CAM[c]; },
-    estado: function () { return { z: z, mexendo: mexendo, movendo: movendo, voo: voo, fimMov: fimMov, est: ESTS.length, det: DET ? [DET.lonA, DET.latT, DET.sl, DET.sa] : null, vis: uVis.length, ver: M && M.ver, gd: gd, gq: gq, px: [gcv.width, gcv.height] }; },
+    estado: function () { return { z: z, mexendo: mexendo, movendo: movendo, voo: voo, fimMov: fimMov, est: ESTS.length, det: DET ? [DET.lonA, DET.latT, DET.sl, DET.sa] : null, vis: uVis.length, ver: M && M.ver, gd: gd, gq: gq, soft: SOFT, rend: REND, px: [gcv.width, gcv.height] }; },
     camada: function (c) { if (!CAM[c]) return false; if (c !== cam) { cam = c; P = null; campo(); sujo = true; pede(); } if (O.info) O.info(CAM[cam][6] + SO); return true; },
     zoom: function (k) { fling = null; zoomPara(zAlvo * k); },
     lugar: function (l) {
