@@ -103,72 +103,96 @@ function dist(lat1, lon1, lat2, lon2) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-// grades de 1° a partir das estações
-function grades(est) {
-  // valores de cada estação por grandeza (NaN = não mediu)
-  const val = {
-    t: (e) => e.t,
-    u: (e) => (isFinite(e.ws) ? (e.ws === 0 ? 0 : isFinite(e.wd) && e.wd > 0 ? -e.ws * Math.sin(e.wd * RAD) : NaN) : NaN),
-    v: (e) => (isFinite(e.ws) ? (e.ws === 0 ? 0 : isFinite(e.wd) && e.wd > 0 ? -e.ws * Math.cos(e.wd * RAD) : NaN) : NaN),
-    raj: (e) => (isFinite(e.wg) ? e.wg : e.ws),
-    ur: (e) => umidade(e.t, e.d),
-    p: (e) => e.p,
-    nuv: (e) => e.cob,
-    chu: (e) => e.chu,
-    ray: (e) => e.ray
-  };
-  const nomes = Object.keys(val);
-  const V = est.map((e) => nomes.map((n) => val[n](e)));
-  // estações em baldes de 5° para achar as vizinhas rápido
-  const B = 5, bc = 360 / B, br = 180 / B, baldes = Array.from({ length: bc * br }, () => []);
-  est.forEach((e, i) => { const bx = Math.min(bc - 1, Math.floor((e.lon + 180) / B)), by = Math.min(br - 1, Math.floor((90 - e.lat) / B)); baldes[by * bc + bx].push(i); });
-  const out = {}; nomes.concat('conf').forEach((n) => { out[n] = new Uint8Array(W * H); });
-  const soma = new Float64Array(nomes.length), peso = new Float64Array(nomes.length);
-  for (let y = 0; y < H; y++) {
-    const lat = 89.5 - y;
-    const alcLat = Math.ceil(RAIO / 111 / B) + 1;
-    const alcLon = Math.min(bc, Math.ceil(RAIO / (111 * Math.max(0.05, Math.cos(lat * RAD))) / B) + 1);
+// valores de cada estação por grandeza (NaN = não mediu)
+const VAL = {
+  t: (e) => e.t,
+  u: (e) => (isFinite(e.ws) ? (e.ws === 0 ? 0 : isFinite(e.wd) && e.wd > 0 ? -e.ws * Math.sin(e.wd * RAD) : NaN) : NaN),
+  v: (e) => (isFinite(e.ws) ? (e.ws === 0 ? 0 : isFinite(e.wd) && e.wd > 0 ? -e.ws * Math.cos(e.wd * RAD) : NaN) : NaN),
+  raj: (e) => (isFinite(e.wg) ? e.wg : e.ws),
+  ur: (e) => umidade(e.t, e.d),
+  p: (e) => e.p,
+  nuv: (e) => e.cob,
+  chu: (e) => e.chu,
+  ray: (e) => e.ray
+};
+
+// estações em baldes de 5° para achar as vizinhas rápido (feito uma vez por leva de dados)
+const B = 5, BC = 360 / B, BR = 180 / B;
+function indice(est) {
+  const nomes = Object.keys(VAL);
+  const baldes = Array.from({ length: BC * BR }, () => []);
+  est.forEach((e, i) => { const bx = Math.min(BC - 1, Math.floor((e.lon + 180) / B)), by = Math.min(BR - 1, Math.floor((90 - e.lat) / B)); baldes[by * BC + bx].push(i); });
+  return { est, nomes, V: est.map((e) => nomes.map((n) => VAL[n](e))), baldes };
+}
+
+// grade de uma região: canto noroeste (lon0, lat0), w x h células de 'passo' graus, só as grandezas pedidas.
+// Cada célula: média ponderada (1/d²) das estações a até RAIO km; longe de tudo fica 0 (sem dado).
+function regiao(ix, lon0, lat0, w, h, passo, pedidas) {
+  const { est, nomes, V, baldes } = ix;
+  const js = pedidas.map((n) => nomes.indexOf(n));
+  const out = {}; pedidas.concat('conf').forEach((n) => { out[n] = new Uint8Array(w * h); });
+  const soma = new Float64Array(js.length), peso = new Float64Array(js.length);
+  const alcLat = Math.ceil(RAIO / 111 / B) + 1;
+  for (let y = 0; y < h; y++) {
+    const lat = lat0 - (y + 0.5) * passo;
+    const alcLon = Math.min(BC, Math.ceil(RAIO / (111 * Math.max(0.05, Math.cos(lat * RAD))) / B) + 1);
     const by0 = Math.floor((90 - lat) / B);
-    for (let x = 0; x < W; x++) {
-      const lon = -179.5 + x;
+    for (let x = 0; x < w; x++) {
+      const lon = lon0 + (x + 0.5) * passo;
       const bx0 = Math.floor((lon + 180) / B);
       soma.fill(0); peso.fill(0);
       let dmin = Infinity;
       for (let dy = -alcLat; dy <= alcLat; dy++) {
-        const by = by0 + dy; if (by < 0 || by >= br) continue;
+        const by = by0 + dy; if (by < 0 || by >= BR) continue;
         for (let dx = -alcLon; dx <= alcLon; dx++) {
-          const bx = ((bx0 + dx) % bc + bc) % bc;
-          const lista = baldes[by * bc + bx];
+          const lista = baldes[by * BC + (((bx0 + dx) % BC) + BC) % BC];
           for (let k = 0; k < lista.length; k++) {
             const i = lista[k], e = est[i];
             const d = dist(lat, lon, e.lat, e.lon);
             if (d > RAIO) continue;
             if (d < dmin) dmin = d;
             // perto da estação vale quase só ela; o peso cai com o quadrado da distância
-            const w = 1 / Math.max(400, d * d) * (1 - d / RAIO);
+            const wt = 1 / Math.max(400, d * d) * (1 - d / RAIO);
             const vi = V[i];
-            for (let j = 0; j < vi.length; j++) if (vi[j] === vi[j]) { soma[j] += w * vi[j]; peso[j] += w; }
+            for (let j = 0; j < js.length; j++) { const val = vi[js[j]]; if (val === val) { soma[j] += wt * val; peso[j] += wt; } }
           }
         }
       }
       if (dmin === Infinity) continue;
-      const c = y * W + x;
+      const c = y * w + x;
       const q = dmin <= PERTO ? 0 : Math.min(1, (dmin - PERTO) / (RAIO - PERTO)), conf = 1 - q * q * (3 - 2 * q);
       if (conf <= 0) continue;
       out.conf[c] = 1 + Math.round(conf * 254);
-      nomes.forEach((n, j) => {
+      pedidas.forEach((n, j) => {
         if (!peso[j]) return;
         const [a, b] = ESCALAS[n];
         out[n][c] = 1 + Math.round(Math.max(0, Math.min(1, (soma[j] / peso[j] - a) / (b - a))) * 254);
       });
     }
   }
-  // diferença para a vizinha da esquerda em cada linha (o navegador soma de volta)
-  return Buffer.concat(ORDEM.map((n) => {
+  return out;
+}
+
+// bytes de cada linha guardados como diferença para a vizinha da esquerda (comprime bem melhor; o navegador soma de volta)
+function empacota(out, nomes, w) {
+  return Buffer.concat(nomes.map((n) => {
     const a = out[n], d = Buffer.alloc(a.length);
-    for (let i = 0; i < a.length; i++) d[i] = (a[i] - (i % W ? a[i - 1] : 0)) & 255;
+    for (let i = 0; i < a.length; i++) d[i] = (a[i] - (i % w ? a[i - 1] : 0)) & 255;
     return d;
   }));
+}
+
+// grade do mundo todo, 1°
+function grades(ix) {
+  return empacota(regiao(ix, -180, 90, W, H, 1, ORDEM.filter((n) => n !== 'conf')), ORDEM, W);
+}
+
+// Pedaço detalhado (nível de detalhe ao aproximar): 15° x 15° com células de 0,125° (120 x 120),
+// só das grandezas pedidas + conf. O globo pede só os pedaços que estão na tela.
+const PED = 15, PED_N = 120;
+function pedaco(ix, tx, ty, pedidas) {
+  const nomes = pedidas.concat('conf');
+  return empacota(regiao(ix, -180 + tx * PED, 90 - ty * PED, PED_N, PED_N, PED / PED_N, pedidas), nomes, PED_N);
 }
 
 const r0 = (x) => (isFinite(x) ? Math.round(x) : null);
@@ -192,11 +216,12 @@ function montar(csv, agora) {
   const meta = {
     at: new Date(ult || agora).toISOString(),
     fonte: 'METAR dos aeroportos (NOAA Aviation Weather Center, domínio público)',
-    w: W, h: H, escalas: ESCALAS, ordem: ORDEM,
+    w: W, h: H, escalas: ESCALAS, ordem: ORDEM, ped: [PED, PED_N],
     // [código, lat, lon, temp °C, orvalho °C, direção do vento °, vento km/h, rajada km/h, pressão hPa, nuvens %, tempo presente, minutos desde a medição, nome (só Brasil)]
     est: est.map((e) => [e.id, Math.round(e.lat * 100) / 100, Math.round(e.lon * 100) / 100, r0(e.t), r0(e.d), isFinite(e.wd) && e.ws > 0 ? r0(e.wd) : null, r0(e.ws), isFinite(e.wg) ? r0(e.wg) : null, r0(e.p), r0(e.cob), e.wx, Math.max(0, Math.round((agora - e.hora) / 60000)), nome(e.id)])
   };
-  return { meta, bin: grades(est) };
+  const ix = indice(est);
+  return { meta, bin: grades(ix), ix };
 }
 
 let ITEM = null, tItem = 0, buscando = null;
@@ -217,7 +242,9 @@ async function dados() {
       const t0 = Date.now();
       const o = montar(csv, Date.now());
       if (o.meta.est.length < 500) throw new Error('poucas estações: ' + o.meta.est.length);
-      ITEM = { json: JSON.stringify(o.meta), bin: o.bin, at: o.meta.at, n: o.meta.est.length, versao: Date.now() };
+      const versao = Date.now();
+      o.meta.ver = versao.toString(36);
+      ITEM = { json: JSON.stringify(o.meta), bin: o.bin, ix: o.ix, at: o.meta.at, n: o.meta.est.length, versao, ver: o.meta.ver };
       tItem = Date.now();
       console.log('globo do tempo:', ITEM.n, 'estações em', Date.now() - t0, 'ms');
       return ITEM;
@@ -228,4 +255,11 @@ async function dados() {
   return buscando;
 }
 
-module.exports = { dados, montar, ler, tempoPresente, ESCALAS, ORDEM };
+// pedaço detalhado: campos = nomes de ORDEM separados por '+' (sem conf, que sempre vai). null se o pedido for inválido.
+function detalhe(item, tx, ty, campos) {
+  const pedidas = String(campos).split('+');
+  if (!(tx >= 0 && tx < 360 / PED && ty >= 0 && ty < 180 / PED) || !pedidas.length || pedidas.length > 4 || pedidas.some((n, i) => n === 'conf' || ORDEM.indexOf(n) < 0 || pedidas.indexOf(n) !== i)) return null;
+  return pedaco(item.ix, tx, ty, pedidas);
+}
+
+module.exports = { dados, montar, ler, tempoPresente, detalhe, ESCALAS, ORDEM, PED, PED_N };

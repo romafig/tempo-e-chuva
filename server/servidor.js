@@ -67,6 +67,7 @@ const CACHE = {
 };
 
 // corpo pronto: original + comprimidos, com ETag. Guardado em memória (LRU simples).
+let MUNDO50 = null; // contorno 1:50m em pedaços (data/mundo-50m.json), lido no primeiro pedido
 const MEM = new Map();
 const MEM_MAX = 4000;
 function pronto(corpo) {
@@ -191,6 +192,28 @@ const servidor = http.createServer(async (req, res) => {
       let it = lembrar('js:gt', GC.VERSAO);
       if (!it) it = guardar('js:gt', GC.VERSAO, pronto(GC.JS + '\nwindow.GT=GT;\n'));
       return enviar(req, res, 200, TIPOS['.js'], mj[1] === GC.VERSAO ? 'public, max-age=31536000, immutable' : 'public, max-age=300', it);
+    }
+    // nível de detalhe do globo: ao aproximar, o navegador pede só os pedaços de 15° que estão na tela
+    let md;
+    if ((md = /^\/data\/globo-detalhe\/([a-z0-9]+)\/([a-z+]+)\/(\d+)-(\d+)\.bin$/.exec(url))) {
+      let g;
+      try { g = await require('./globo-tempo').dados(); } catch (e) { res.writeHead(503, { 'cache-control': 'no-store' }); return res.end(); }
+      const chave = 'gd:' + md[2] + ':' + md[3] + '-' + md[4];
+      let it = lembrar(chave, g.versao);
+      if (!it) {
+        const b = require('./globo-tempo').detalhe(g, +md[3], +md[4], md[2]);
+        if (!b) { res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+        it = guardar(chave, g.versao, pronto(b));
+      }
+      // endereço com a versão dos dados: a mesma versão nunca muda (pode guardar); versão velha recebe a atual por pouco tempo
+      return enviar(req, res, 200, 'application/octet-stream', md[1] === g.ver ? 'public, max-age=3600, s-maxage=3600' : 'public, max-age=60', it);
+    }
+    if ((md = /^\/data\/mundo-50m\/(\d+)-(\d+)\.json$/.exec(url))) {
+      if (!MUNDO50) MUNDO50 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'mundo-50m.json'), 'utf8')).pedacos;
+      const k = (+md[1]) + '-' + (+md[2]);
+      let it = lembrar('m50:' + k, 1);
+      if (!it) it = guardar('m50:' + k, 1, pronto(JSON.stringify(MUNDO50[k] || { c: [], f: [] })));
+      return enviar(req, res, 200, TIPOS['.json'], CACHE.estatico, it);
     }
     // globo do tempo: medições dos aeroportos do mundo (server/globo-tempo.js), renovadas a cada 10 min
     if (url === '/data/globo-tempo.json' || url === '/data/globo-tempo.bin') {

@@ -75,6 +75,10 @@ const paginas = require('./paginas');
   const tg = Buffer.from(og.bin.subarray(0, 64800)); for (let i = 1; i < 64800; i++) if (i % 360) tg[i] = (tg[i - 1] + tg[i]) & 255;
   const celG = (lat, lon) => Math.floor(89.5 - lat + 0.5) * 360 + Math.floor(lon + 180);
   assert.ok(tg[celG(-23.5, -46.5)] > 0 && tg[celG(-30, -20)] === 0, 'grade só perto das estações');
+  // pedaço detalhado (nível de detalhe): 15° com células de 0,125°, só o que foi pedido + conf; pedido inválido = null
+  const pdG = GTM.detalhe({ ix: og.ix }, 8, 7, 't');
+  assert.strictEqual(pdG.length, GTM.PED_N * GTM.PED_N * 2);
+  assert.strictEqual(GTM.detalhe({ ix: og.ix }, 8, 7, 'conf'), null); assert.strictEqual(GTM.detalhe({ ix: og.ix }, 30, 7, 't'), null); assert.strictEqual(GTM.detalhe({ ix: og.ix }, 8, 7, 'x+t'), null);
   const GI = require('./geoip');
   assert.deepStrictEqual(GI.ip6('2804:7010:4e6::1'), [0x28047010, 0x04e60000]);
   assert.deepStrictEqual(GI.campos('1.0.0.0,1.0.0.255,SA,BR,"São Paulo","Herval d\'Oeste",-1,2'), ['1.0.0.0', '1.0.0.255', 'SA', 'BR', 'São Paulo', "Herval d'Oeste", '-1', '2']);
@@ -221,6 +225,7 @@ const paginas = require('./paginas');
   assert.strictEqual(h.status, 403, 'outra origem');
   h = await fetch(url('/js/globo-tempo.' + require('./globo-cliente').VERSAO + '.js')); assert.ok(h.status === 200 && /immutable/.test(h.headers.get('cache-control')) && (await h.text()).includes('window.GT=GT'));
   h = await fetch(url('/data/mundo-110m.json')); assert.strictEqual(h.status, 200);
+  h = await fetch(url('/data/mundo-50m/8-7.json')); assert.strictEqual(h.status, 200); assert.ok((await h.json()).c.length > 0, 'costa do Sudeste em 1:50m');
   h = await fetch(url('/data/../server/push.js')); assert.strictEqual(h.status, 404);
   h = await fetch(url('/data/push/vapid.json')); assert.strictEqual(h.status, 404, 'chave privada nunca é servida');
   servidor.close();

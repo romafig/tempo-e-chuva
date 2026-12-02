@@ -122,7 +122,7 @@ var GTC=['satelite','radar','chuva','temporais','nuvens','vento','rajadas','temp
 function atual(){return C.filter(function(x){return x[0]===cam})[0];}
 function proprio(c){return area==='globo'&&!semGL&&GTC.indexOf(c[0])>=0;}
 function abreGT(){if(gt){gt.mostrar(true);gt.camada(cam);return;}if(gtq)return;gtq=1;var s=document.createElement('script');s.src=O.gt;s.async=true;
-s.onload=function(){try{gt=window.GT?window.GT(box,{cam:cam,lugar:L,info:function(t){gtInfo=t+(window.matchMedia&&matchMedia('(pointer:coarse)').matches?' Arraste para girar; dois dedos ou + e − para aproximar.':' Arraste para girar; roda do mouse ou + e − para aproximar.');if(proprio(atual()))info.textContent=gtInfo;},zoom:function(z,a,b){gtz=[z,a,b];marca();},perdeu:function(){if(gt)gt.parar();gt=null;semGL=true;vai();}}):null;}catch(e){gt=null;}if(!gt)semGL=true;vai();};
+s.onload=function(){try{gt=window.GT?window.GT(box,{cam:cam,lugar:L,info:function(t){gtInfo=t+(window.matchMedia&&matchMedia('(pointer:coarse)').matches?' Arraste para girar; dois dedos ou + e − para aproximar.':' Arraste para girar; roda do mouse ou + e − para aproximar.');if(proprio(atual()))info.textContent=gtInfo;},zoom:function(z,a,b){gtz=[z,a,b];marca();},perdeu:function(){if(gt)gt.parar();gt=null;semGL=true;vai();}}):null;}catch(e){gt=null;}if(!gt)semGL=true;R.globo=gt;vai();};
 s.onerror=function(){semGL=true;vai();};document.head.appendChild(s);}
 // lugar escolhido na busca ou no mapa da página inicial (src/comp.js avisaLugar): o mapa centraliza e marca o ponto
 function valido(d){return d&&isFinite(d.lat)&&isFinite(d.lon)&&Math.abs(d.lat)<=90&&Math.abs(d.lon)<=180?d:null;}
@@ -165,8 +165,8 @@ if(O.hash)window.addEventListener('hashchange',function(){var h=location.hash.sl
 var tw=0;function mediu(){var w=box.clientWidth;if(w<50)return;if(pend){pend=false;vai();return;}clearTimeout(tw);tw=setTimeout(function(){if(ult.indexOf('nullschool')<0||Math.abs(box.clientWidth-tam)<60)return;var u=url();ult='';f.src='about:blank';setTimeout(function(){ult=u;tam=box.clientWidth;f.src=u;},60);},400);}
 if(window.ResizeObserver)new ResizeObserver(mediu).observe(box);else window.addEventListener('resize',mediu);
 marca();setTimeout(rola,0);
-// na página inicial o mapa só carrega quando chega perto da tela (não pesa a abertura do site)
-if(O.lazy&&window.IntersectionObserver){var io=new IntersectionObserver(function(en){if(en.some(function(x){return x.isIntersecting})){io.disconnect();ok=true;vai();}},{rootMargin:'400px 0px'});io.observe(R);}
+// na página inicial o mapa só carrega quando a seção aparece na tela (nada pesa na abertura do site nem na rolagem até lá)
+if(O.lazy&&window.IntersectionObserver){var io=new IntersectionObserver(function(en){if(en.some(function(x){return x.isIntersecting})){io.disconnect();ok=true;vai();}},{threshold:0.15});io.observe(R);}
 else{ok=true;if(document.readyState==='complete')vai();else window.addEventListener('load',vai);}}`;
 
 function script(id, o) {

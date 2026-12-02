@@ -48,14 +48,17 @@ function GT(box, O) {
   // ---------- WebGL ----------
   var VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
   var FS = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
-    'uniform sampler2D uL,uF,uP;uniform vec2 uC;uniform float uR,uOn,uB;uniform vec3 uE,uN,uK;' +
+    'uniform sampler2D uL,uF,uP,uT;uniform vec4 uD;uniform vec2 uC;uniform float uR,uOn,uB,uDOn;uniform vec3 uE,uN,uK;' +
     'void main(){vec2 p=(gl_FragCoord.xy-uC)/uR;float r2=dot(p,p);' +
     'if(r2>1.0){float d=sqrt(r2);float g=exp(-(d-1.0)*22.0)*0.6;gl_FragColor=vec4(vec3(0.3,0.58,1.0)*g,g);return;}' +
     'float z=sqrt(1.0-r2);vec3 w=uE*p.x+uN*p.y+uK*z;' +
     'vec2 uv=vec2(atan(w.x,w.z)*0.1591549+0.5,0.5-asin(clamp(w.y,-1.0,1.0))*0.3183099);' +
     'float l=texture2D(uL,uv).r;vec3 c=mix(vec3(0.03,0.07,0.13),vec3(0.13,0.17,0.22),l);' +
     // cor em faixas (como num mapa de isolinhas) e borda nítida onde as medições acabam, em vez de manchas borradas
-    'if(uOn>0.5){vec4 f=texture2D(uF,uv);if(f.a>0.004){float v=clamp(f.r/f.a,0.0,1.0);v=(floor(v*uB)+0.5)/uB;vec4 k=texture2D(uP,vec2(v,0.5));c=mix(c,k.rgb,k.a*smoothstep(0.1,0.42,f.a)*0.85);}}' +
+    'if(uOn>0.5){vec4 f=texture2D(uF,uv);' +
+    // de perto: dentro da região detalhada (pedaços de 0,125°) usa a textura fina no lugar da grade de 1°
+    'if(uDOn>0.5){float lo=atan(w.x,w.z)*57.29578,la=asin(clamp(w.y,-1.0,1.0))*57.29578;float dl=mod(lo-uD.x+720.0,360.0),dy=uD.y-la;if(dl<uD.z&&dy>0.0&&dy<uD.w)f=texture2D(uT,vec2(dl/uD.z,dy/uD.w));}' +
+    'if(f.a>0.004){float v=mix(clamp(f.r/f.a,0.0,1.0),f.g,smoothstep(0.05,0.3,f.a));v=(floor(v*uB)+0.5)/uB;vec4 k=texture2D(uP,vec2(v,0.5));c=mix(c,k.rgb,k.a*smoothstep(0.1,0.42,f.a)*0.85);}}' +
     'c*=0.5+0.5*z;c+=vec3(0.18,0.42,0.9)*pow(1.0-z,3.0)*0.45;gl_FragColor=vec4(c,1.0);}';
   function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; }
   var pr = gl.createProgram();
@@ -63,7 +66,7 @@ function GT(box, O) {
   gl.useProgram(pr);
   var bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   var aL = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(aL); gl.vertexAttribPointer(aL, 2, gl.FLOAT, false, 0, 0);
-  var U = {}; ['uL', 'uF', 'uP', 'uC', 'uR', 'uOn', 'uB', 'uE', 'uN', 'uK'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var U = {}; ['uL', 'uF', 'uP', 'uT', 'uD', 'uDOn', 'uC', 'uR', 'uOn', 'uB', 'uE', 'uN', 'uK'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
   function tex(u, rep) {
     var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -72,8 +75,8 @@ function GT(box, O) {
     return t;
   }
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  var tL = tex(0, true), tF = tex(1, false), tP = tex(2, false);
-  gl.uniform1i(U.uL, 0); gl.uniform1i(U.uF, 1); gl.uniform1i(U.uP, 2);
+  var tL = tex(0, true), tF = tex(1, false), tP = tex(2, false), tD = tex(3, false);
+  gl.uniform1i(U.uL, 0); gl.uniform1i(U.uF, 1); gl.uniform1i(U.uP, 2); gl.uniform1i(U.uT, 3);
   var temCampo = false;
 
   // ---------- vista ----------
@@ -137,7 +140,7 @@ function GT(box, O) {
   }
   function terra(m) {
     var maxT = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
-    var tw = maxT >= 4096 && Math.min(screen.width, screen.height) > 700 ? 4096 : 2048, th = tw / 2;
+    var tw = maxT >= 4096 && Math.min(screen.width, screen.height) > 700 && !grosso ? 4096 : 2048, th = tw / 2;
     var c = document.createElement('canvas'); c.width = tw; c.height = th;
     var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, tw, th); x.fillStyle = '#fff';
     // ilhas que cruzam a linha da data (Fiji, Chukotka) iriam virar uma faixa em volta do planeta:
@@ -181,15 +184,23 @@ function GT(box, O) {
     G.vel = vel; M.escalas.vel = [0, 120];
   }
   var UU = null, VV = null, CF = null;
+  function depois(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 400 }); else setTimeout(fn, 16); }
   function carregar() {
     var j = fetch('/data/globo-tempo.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
     var b = fetch('/data/globo-tempo.bin').then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
     Promise.all([j, b]).then(function (x) {
       if (!vivo) return;
-      M = x[0]; decod(x[1]); ESTS = M.est;
-      EST3 = new Float32Array(ESTS.length * 3);
-      ESTS.forEach(function (e, i) { var cl = Math.cos(e[1] * D); EST3[i * 3] = cl * Math.sin(e[2] * D); EST3[i * 3 + 1] = Math.sin(e[1] * D); EST3[i * 3 + 2] = cl * Math.cos(e[2] * D); });
-      campo(); rodape(); sujo = true; pede();
+      // em etapas curtas, uma por vez quando o navegador está livre: a página nunca trava esperando o globo
+      depois(function () {
+        if (!vivo) return; M = x[0]; decod(x[1]); ESTS = M.est; PEDS = {}; PEDL = [];
+        depois(function () {
+          if (!vivo) return;
+          var e3 = new Float32Array(ESTS.length * 3);
+          ESTS.forEach(function (e, i) { var cl = Math.cos(e[1] * D); e3[i * 3] = cl * Math.sin(e[2] * D); e3[i * 3 + 1] = Math.sin(e[1] * D); e3[i * 3 + 2] = cl * Math.cos(e[2] * D); });
+          EST3 = e3;
+          depois(function () { if (!vivo) return; campo(); rodape(); sujo = true; pede(); });
+        });
+      });
     }).catch(function () { est.textContent = 'Não deu para carregar as medições agora. Tente de novo em instantes.'; });
   }
   function hex(c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }
@@ -204,21 +215,23 @@ function GT(box, O) {
   function campo() {
     var c = CAM[cam]; if (!M || !G[c[0]]) return;
     var g = G[c[0]], conf = G.conf, sc = M.escalas[c[0]], w = M.w, h = M.h, n = w * h, px = new Uint8Array(n * 4);
-    // o valor vai pré-multiplicado pela confiança (assim a borda sem dado não puxa a cor para o mínimo)
+    // R = valor pré-multiplicado pela confiança (a borda sem dado não puxa a cor para o mínimo); G = valor puro (sem serrilhado nas faixas)
     for (var i = 0; i < n; i++) {
       if (!g[i] || !conf[i]) continue;
       var val = sc[0] + (g[i] - 1) / 254 * (sc[1] - sc[0]);
       var t = Math.max(0, Math.min(1, (val - c[1]) / (c[2] - c[1]))), a = (conf[i] - 1) / 254;
-      px[i * 4] = Math.round(t * a * 255); px[i * 4 + 3] = Math.round(a * 255);
+      px[i * 4] = Math.round(t * a * 255); px[i * 4 + 1] = Math.round(t * 255); px[i * 4 + 3] = Math.round(a * 255);
     }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tF);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    BASEPX = px;
     var lut = new Uint8Array(256 * 4);
     for (var k = 0; k < 256; k++) { var v = c[1] + k / 255 * (c[2] - c[1]), q = cor(c[4], v); lut[k * 4] = q[0]; lut[k * 4 + 1] = q[1]; lut[k * 4 + 2] = q[2]; lut[k * 4 + 3] = Math.round(q[3] * 255); }
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tP);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut);
     temCampo = true;
     legenda();
+    if (z >= ZDET) foca(true);
   }
   function legenda() {
     var c = CAM[cam], st = c[4];
@@ -233,6 +246,102 @@ function GT(box, O) {
     est.textContent = ESTS.length.toLocaleString('pt-BR') + ' estações · medido ' + (min < 2 ? 'agora' : 'há ' + (min < 90 ? min + ' min' : Math.round(min / 60) + ' h'));
   }
 
+  // ---------- nível de detalhe ----------
+  // Como num jogo: de longe, a grade do mundo (1°); ao aproximar (z >= ZDET), o globo pede só os pedaços de 15° que
+  // estão na tela, com células de 0,125° (8x mais fino), e o contorno 1:50m desses mesmos pedaços. O que está fora
+  // da tela não é baixado nem desenhado. Enquanto um pedaço não chega, aquela parte mostra a grade de 1°.
+  var ZDET = 2.2, PN = 120, PG = 15, PEDS = {}, PEDL = [], PEDQ = {}, C50 = {}, C50Q = {}, DET = null, BASEPX = null, uVis = [], tFoco = 0, tCompoe = 0;
+  function camposDe() { var c = CAM[cam], l = c[0] === 'vel' ? ['u', 'v'] : [c[0]]; if (c[5] && c[0] !== 'vel') l.push('u', 'v'); return l; }
+  function visiveis() {
+    // amostra a tela numa grade e anota quais pedaços aparecem
+    var s = {};
+    for (var j = 0; j <= 8; j++) for (var i = 0; i <= 10; i++) {
+      var ll = desproj(i / 10 * W, j / 8 * H); if (!ll) continue;
+      s[Math.min(23, Math.floor((ll[0] + 180) / PG)) + '-' + Math.min(11, Math.max(0, Math.floor((90 - ll[1]) / PG)))] = 1;
+    }
+    return Object.keys(s);
+  }
+  function decPed(buf, nomes) {
+    var b = new Uint8Array(buf), n = PN * PN, o = {};
+    nomes.concat('conf').forEach(function (nome, j) {
+      var a = new Uint8Array(n), k = j * n;
+      for (var i = 0; i < n; i++) a[i] = (i % PN ? a[i - 1] + b[k + i] : b[k + i]) & 255;
+      o[nome] = a;
+    });
+    return o;
+  }
+  function semDetalhe() { uVis = []; if (DET) { DET = null; sujo = true; pede(); } }
+  // final = o globo parou: monta a textura fina; durante o movimento só adianta os pedidos
+  function foca(final) {
+    if (!M || !W) return;
+    if (z < ZDET) return semDetalhe();
+    var vis = visiveis();
+    if (!vis.length || vis.length > 24) return semDetalhe();
+    uVis = vis;
+    var cs = camposDe().join('+');
+    vis.forEach(function (k) {
+      var kk = cs + '|' + k;
+      if (!PEDS[kk] && !PEDQ[kk]) {
+        PEDQ[kk] = 1;
+        fetch('/data/globo-detalhe/' + (M.ver || 'x') + '/' + cs + '/' + k + '.bin').then(function (r) { return r.ok ? r.arrayBuffer() : null; }).then(function (b) {
+          delete PEDQ[kk]; if (!b || !vivo) return;
+          PEDS[kk] = decPed(b, cs.split('+')); PEDL.push(kk);
+          if (PEDL.length > 90) delete PEDS[PEDL.shift()]; // memória limitada: sai o pedaço mais antigo
+          agenda();
+        }).catch(function () { delete PEDQ[kk]; });
+      }
+      if (!C50[k] && !C50Q[k]) {
+        C50Q[k] = 1;
+        fetch('/data/mundo-50m/' + k + '.json').then(function (r) { return r.json(); }).then(function (o) {
+          delete C50Q[k]; if (!vivo) return; C50[k] = { c: linhas3d(o.c), f: linhas3d(o.f) };
+          if (!mexendo && !movendo) desenhaOv();
+        }).catch(function () { delete C50Q[k]; });
+      }
+    });
+    if (final) compoe();
+  }
+  function agenda() { clearTimeout(tCompoe); tCompoe = setTimeout(function () { if (vivo && !mexendo) compoe(); }, 90); }
+  function bil(a, w, h, gx, gy, k, st) {
+    var x0 = Math.max(0, Math.min(w - 1, Math.floor(gx))), y0 = Math.max(0, Math.min(h - 1, Math.floor(gy))), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+    var fx = Math.max(0, Math.min(1, gx - x0)), fy = Math.max(0, Math.min(1, gy - y0));
+    return (a[(y0 * w + x0) * st + k] * (1 - fx) + a[(y0 * w + x1) * st + k] * fx) * (1 - fy) + (a[(y1 * w + x0) * st + k] * (1 - fx) + a[(y1 * w + x1) * st + k] * fx) * fy;
+  }
+  function compoe() {
+    var vis = uVis; if (!M || !BASEPX || !vis.length || z < ZDET) return;
+    var cs = camposDe().join('+'), xs = {}, y0 = 99, y1 = -1;
+    vis.forEach(function (k) { var q = k.split('-'); xs[+q[0]] = 1; y0 = Math.min(y0, +q[1]); y1 = Math.max(y1, +q[1]); });
+    // colunas: a menor faixa contínua (pode atravessar a linha da data)
+    var cols = Object.keys(xs).map(Number).sort(function (a, b) { return a - b; }), ini = cols[0], gap = 0;
+    for (var i = 0; i < cols.length && cols.length > 1; i++) { var d = (cols[(i + 1) % cols.length] - cols[i] + 24) % 24; if (d > gap) { gap = d; ini = cols[(i + 1) % cols.length]; } }
+    var nx = cols.length > 1 ? 24 - gap + 1 : 1, ny = y1 - y0 + 1;
+    if (nx * ny > 24) return semDetalhe();
+    var w = nx * PN, h = ny * PN, n = w * h, px = new Uint8Array(n * 4), vento = !!CAM[cam][5];
+    var uu = vento ? new Float32Array(n) : null, vv = vento ? new Float32Array(n) : null, cf = vento ? new Float32Array(n) : null;
+    var c = CAM[cam], sc = M.escalas[c[0]], su = M.escalas.u, sv = M.escalas.v, passo = PG / PN;
+    for (var ty = 0; ty < ny; ty++) for (var tx = 0; tx < nx; tx++) {
+      var gx = (ini + tx) % 24, gy = y0 + ty, pd = PEDS[cs + '|' + gx + '-' + gy];
+      for (var y = 0; y < PN; y++) for (var x = 0; x < PN; x++) {
+        var o = (ty * PN + y) * w + tx * PN + x;
+        if (pd) {
+          var ii = y * PN + x, cb = pd.conf[ii]; if (!cb) continue;
+          var a = (cb - 1) / 254, U1 = NaN, V1 = NaN, val = NaN;
+          if (pd.u && pd.u[ii] && pd.v[ii]) { U1 = su[0] + (pd.u[ii] - 1) / 254 * (su[1] - su[0]); V1 = sv[0] + (pd.v[ii] - 1) / 254 * (sv[1] - sv[0]); if (vento) { uu[o] = U1; vv[o] = V1; cf[o] = a; } }
+          if (c[0] === 'vel') val = Math.sqrt(U1 * U1 + V1 * V1); else if (pd[c[0]][ii]) val = sc[0] + (pd[c[0]][ii] - 1) / 254 * (sc[1] - sc[0]);
+          if (val === val) { var t = Math.max(0, Math.min(1, (val - c[1]) / (c[2] - c[1]))); px[o * 4] = Math.round(t * a * 255); px[o * 4 + 1] = Math.round(t * 255); px[o * 4 + 3] = Math.round(a * 255); }
+        } else {
+          // pedaço ainda não chegou: a grade de 1° que já se via
+          var lon = -180 + gx * PG + (x + 0.5) * passo, lat = 90 - gy * PG - (y + 0.5) * passo, bx = lon + 179.5, by = 89.5 - lat;
+          px[o * 4] = bil(BASEPX, 360, 180, bx, by, 0, 4); px[o * 4 + 1] = bil(BASEPX, 360, 180, bx, by, 1, 4); px[o * 4 + 3] = bil(BASEPX, 360, 180, bx, by, 3, 4);
+          if (vento) { var wb = ventoBase(lon, lat); if (wb) { uu[o] = wb[0]; vv[o] = wb[1]; cf[o] = wb[2]; } }
+        }
+      }
+    }
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tD);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    DET = { lonA: -180 + ini * PG, latT: 90 - y0 * PG, sl: nx * PG, sa: ny * PG, w: w, h: h, uu: uu, vv: vv, cf: cf };
+    sujo = true; pede();
+  }
+
   // ---------- desenho ----------
   var tmp = [0, 0, 0];
   function desenhaGL() {
@@ -240,6 +349,7 @@ function GT(box, O) {
     gl.uniform2f(U.uC, gcv.width / 2, gcv.height / 2); gl.uniform1f(U.uR, r);
     gl.uniform3f(U.uE, E[0], E[1], E[2]); gl.uniform3f(U.uN, N[0], N[1], N[2]); gl.uniform3f(U.uK, K[0], K[1], K[2]);
     gl.uniform1f(U.uOn, temCampo ? 1 : 0);
+    gl.uniform1f(U.uDOn, DET ? 1 : 0); if (DET) gl.uniform4f(U.uD, DET.lonA, DET.latT, DET.sl, DET.sa);
     var cg = CAM[cam][0]; gl.uniform1f(U.uB, cg === 'chu' || cg === 'ray' || cg === 'nuv' ? 255 : 18);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -268,11 +378,15 @@ function GT(box, O) {
   function desenhaOv() {
     var ctx = octx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    if (front) { ctx.beginPath(); traca(front, ctx); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 0.8; ctx.stroke(); }
-    if (costa) { ctx.beginPath(); traca(costa, ctx); ctx.strokeStyle = 'rgba(214,228,245,.5)'; ctx.lineWidth = z > 3 ? 1.2 : 0.9; ctx.stroke(); }
+    // de perto, o contorno fino (1:50m) só dos pedaços que estão na tela; de longe, o mundo todo em 1:110m
+    var fino = z >= ZDET && uVis.length && uVis.every(function (k) { return C50[k]; });
+    ctx.beginPath(); if (fino) uVis.forEach(function (k) { traca(C50[k].f, ctx); }); else if (front) traca(front, ctx);
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.beginPath(); if (fino) uVis.forEach(function (k) { traca(C50[k].c, ctx); }); else if (costa) traca(costa, ctx);
+    ctx.strokeStyle = 'rgba(214,228,245,.55)'; ctx.lineWidth = z > 3 ? 1.2 : 0.9; ctx.stroke();
     // números das estações só bem de perto, espaçados e com o globo parado (mexendo, ficam só as cores)
     if (EST3 && z >= 4.5 && !mexendo && !movendo) {
-      var ocup = {}, n = 0, cw = 84, ch = 52;
+      var ocup = {}, n = 0, cw = z >= 6 ? 64 : 84, ch = z >= 6 ? 42 : 52;
       ctx.font = '600 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (var i = 0; i < ESTS.length && n < 70; i++) {
         projV(EST3[i * 3], EST3[i * 3 + 1], EST3[i * 3 + 2], tmp);
@@ -304,6 +418,17 @@ function GT(box, O) {
   var reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var P = null, VW = [0, 0, 0];
   function ventoEm(lon, lat) {
+    if (DET && DET.uu) {
+      var dl = ((lon - DET.lonA) % 360 + 360) % 360, dy = DET.latT - lat;
+      if (dl < DET.sl && dy > 0 && dy < DET.sa) {
+        var gx = dl / PG * PN - 0.5, gy = dy / PG * PN - 0.5, cc = bil(DET.cf, DET.w, DET.h, gx, gy, 0, 1);
+        if (cc < 0.12) return null;
+        VW[0] = bil(DET.uu, DET.w, DET.h, gx, gy, 0, 1); VW[1] = bil(DET.vv, DET.w, DET.h, gx, gy, 0, 1); VW[2] = cc; return VW;
+      }
+    }
+    return ventoBase(lon, lat);
+  }
+  function ventoBase(lon, lat) {
     // bilinear na grade de 1°
     var gx = lon + 179.5, gy = 89.5 - lat;
     if (gy < 0 || gy > 179) return null;
@@ -332,7 +457,7 @@ function GT(box, O) {
     if (!CAM[cam][5] || !UU || reduz) { if (P) { ctx.clearRect(0, 0, W, H); P = null; } return false; }
     // quantidade pela área do globo na tela; ajusta aos poucos (nunca recria todas de uma vez durante o zoom)
     var vis = Math.min(Math.PI * raio() * raio(), W * H);
-    var alvo = Math.round(Math.max(300, Math.min(W < 600 ? 1100 : 1800, vis / 330)));
+    var alvo = Math.round(Math.max(300, Math.min(grosso ? 800 : 1800, vis / 330)));
     if (!P) P = [];
     for (var i = 0; P.length < alvo && i < 120; i++) { var p = [0, 0, 0]; nasce(p); p[2] = Math.random() * p[2]; P.push(p); }
     if (P.length > alvo) P.length = alvo;
@@ -378,13 +503,19 @@ function GT(box, O) {
     movendo = anim || voo;
     var mudou = sujo;
     if (sujo) { base(); desenhaGL(); desenhaOv(); sujo = false; }
-    var part = particulas(mudou);
+    // enquanto a página rola, o vento espera (a rolagem fica lisa); no celular, 30 quadros por segundo bastam
+    var pula = !mudou && (t - rolou < 220 || (grosso && (quadros++ & 1)));
+    var part = pula ? !!(P && CAM[cam][5]) : particulas(mudou);
     if (anim || part) raf = requestAnimationFrame(quadro);
     else tUlt = 0;
     // parou de mexer: aí sim desenha os números das estações
-    if (!anim && !mexendo && fimMov) { fimMov = false; desenhaOv(); }
+    if ((anim || mexendo) && t - tFoco > 300) { tFoco = t; foca(false); }
+    if (!anim && !mexendo && fimMov) { fimMov = false; foca(true); desenhaOv(); }
   }
-  var fimMov = false, movendo = false, voo = false, tdpr = 1;
+  var fimMov = false, movendo = false, voo = false, tdpr = 1, rolou = -1e9, quadros = 0;
+  var grosso = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  function rolagem() { rolou = performance.now(); }
+  window.addEventListener('scroll', rolagem, { passive: true });
   // dx, dy em px de tela → gira o globo (o ponto sob o dedo acompanha o dedo)
   function gira(dx, dy) {
     var r = raio();
@@ -500,13 +631,14 @@ function GT(box, O) {
   gcv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); vivo = false; if (O.perdeu) O.perdeu(); });
 
   medir(); base();
-  fetch('/data/mundo-110m.json').then(function (r) { return r.json(); }).then(function (m) { if (vivo) terra(m); }).catch(function () { /* o globo segue sem contorno */ });
+  fetch('/data/mundo-110m.json').then(function (r) { return r.json(); }).then(function (m) { depois(function () { if (vivo) terra(m); }); }).catch(function () { /* o globo segue sem contorno */ });
   carregar(); legenda(); pede();
   if (O.info) O.info(CAM[cam][6] + SO);
   if (O.zoom) O.zoom(zAlvo, ZMIN, ZMAX);
 
   return {
     tem: function (c) { return !!CAM[c]; },
+    estado: function () { return { z: z, mexendo: mexendo, movendo: movendo, voo: voo, fimMov: fimMov, est: ESTS.length, det: DET ? [DET.lonA, DET.latT, DET.sl, DET.sa] : null, vis: uVis.length, ver: M && M.ver }; },
     camada: function (c) { if (!CAM[c]) return false; if (c !== cam) { cam = c; P = null; campo(); sujo = true; pede(); } if (O.info) O.info(CAM[cam][6] + SO); return true; },
     zoom: function (k) { fling = null; zoomPara(zAlvo * k); },
     lugar: function (l) {
@@ -516,7 +648,7 @@ function GT(box, O) {
       sujo = true; pede();
     },
     mostrar: function (s) { wrap.hidden = !s; if (s) { visivel = !document.hidden; W = 0; medir(); sujo = true; pede(); } else { visivel = false; } },
-    parar: function () { vivo = false; cancelAnimationFrame(raf); clearInterval(relogio); if (ro) ro.disconnect(); if (io) io.disconnect(); document.removeEventListener('visibilitychange', vis); wrap.remove(); }
+    parar: function () { vivo = false; cancelAnimationFrame(raf); clearInterval(relogio); if (ro) ro.disconnect(); if (io) io.disconnect(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('scroll', rolagem); wrap.remove(); }
   };
 }
 
