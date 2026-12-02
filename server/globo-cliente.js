@@ -48,13 +48,14 @@ function GT(box, O) {
   // ---------- WebGL ----------
   var VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
   var FS = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
-    'uniform sampler2D uL,uF,uP;uniform vec2 uC;uniform float uR,uOn;uniform vec3 uE,uN,uK;' +
+    'uniform sampler2D uL,uF,uP;uniform vec2 uC;uniform float uR,uOn,uB;uniform vec3 uE,uN,uK;' +
     'void main(){vec2 p=(gl_FragCoord.xy-uC)/uR;float r2=dot(p,p);' +
     'if(r2>1.0){float d=sqrt(r2);float g=exp(-(d-1.0)*22.0)*0.6;gl_FragColor=vec4(vec3(0.3,0.58,1.0)*g,g);return;}' +
     'float z=sqrt(1.0-r2);vec3 w=uE*p.x+uN*p.y+uK*z;' +
     'vec2 uv=vec2(atan(w.x,w.z)*0.1591549+0.5,0.5-asin(clamp(w.y,-1.0,1.0))*0.3183099);' +
     'float l=texture2D(uL,uv).r;vec3 c=mix(vec3(0.03,0.07,0.13),vec3(0.13,0.17,0.22),l);' +
-    'if(uOn>0.5){vec4 f=texture2D(uF,uv);if(f.a>0.004){vec4 k=texture2D(uP,vec2(clamp(f.r/f.a,0.0,1.0),0.5));c=mix(c,k.rgb,clamp(k.a*f.a,0.0,1.0)*0.88);}}' +
+    // cor em faixas (como num mapa de isolinhas) e borda nítida onde as medições acabam, em vez de manchas borradas
+    'if(uOn>0.5){vec4 f=texture2D(uF,uv);if(f.a>0.004){float v=clamp(f.r/f.a,0.0,1.0);v=(floor(v*uB)+0.5)/uB;vec4 k=texture2D(uP,vec2(v,0.5));c=mix(c,k.rgb,k.a*smoothstep(0.1,0.42,f.a)*0.85);}}' +
     'c*=0.5+0.5*z;c+=vec3(0.18,0.42,0.9)*pow(1.0-z,3.0)*0.45;gl_FragColor=vec4(c,1.0);}';
   function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; }
   var pr = gl.createProgram();
@@ -62,7 +63,7 @@ function GT(box, O) {
   gl.useProgram(pr);
   var bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   var aL = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(aL); gl.vertexAttribPointer(aL, 2, gl.FLOAT, false, 0, 0);
-  var U = {}; ['uL', 'uF', 'uP', 'uC', 'uR', 'uOn', 'uE', 'uN', 'uK'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var U = {}; ['uL', 'uF', 'uP', 'uC', 'uR', 'uOn', 'uB', 'uE', 'uN', 'uK'].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
   function tex(u, rep) {
     var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -78,7 +79,7 @@ function GT(box, O) {
   // ---------- vista ----------
   var L0 = O.lugar || null;
   var lon0 = L0 ? L0.lon : -50, lat0 = L0 ? Math.max(-60, Math.min(60, L0.lat)) : -12;
-  var ZMIN = 0.75, ZMAX = 14, z = L0 ? 2 : 1, zAlvo = z;
+  var ZMIN = 0.75, ZMAX = 8, z = L0 ? 2 : 1, zAlvo = z;
   var W = 0, H = 0, dpr = 1, R0 = 100, E = [1, 0, 0], N = [0, 1, 0], K = [0, 0, 1];
   var sujo = true, vivo = true, visivel = true, raf = 0, mexendo = 0;
   function base() {
@@ -91,7 +92,9 @@ function GT(box, O) {
     if (px * d * d > 2.6e6) d = Math.max(1, Math.sqrt(2.6e6 / px)); // celular grande: menos pixels, mesmo visual
     if (w === W && h === H && d === dpr) return true;
     W = w; H = h; dpr = d; R0 = Math.min(w, h) / 2 - 22;
-    [gcv, tcv, ocv].forEach(function (c) { c.width = Math.round(w * d); c.height = Math.round(h * d); });
+    [gcv, ocv].forEach(function (c) { c.width = Math.round(w * d); c.height = Math.round(h * d); });
+    // o rastro do vento é redesenhado a cada quadro: em resolução menor ele custa 2 a 3 vezes menos e parece igual
+    tdpr = Math.min(d, 1.25); tcv.width = Math.round(w * tdpr); tcv.height = Math.round(h * tdpr);
     gl.viewport(0, 0, gcv.width, gcv.height);
     sujo = true; return true;
   }
@@ -237,6 +240,7 @@ function GT(box, O) {
     gl.uniform2f(U.uC, gcv.width / 2, gcv.height / 2); gl.uniform1f(U.uR, r);
     gl.uniform3f(U.uE, E[0], E[1], E[2]); gl.uniform3f(U.uN, N[0], N[1], N[2]); gl.uniform3f(U.uK, K[0], K[1], K[2]);
     gl.uniform1f(U.uOn, temCampo ? 1 : 0);
+    var cg = CAM[cam][0]; gl.uniform1f(U.uB, cg === 'chu' || cg === 'ray' || cg === 'nuv' ? 255 : 18);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -266,18 +270,18 @@ function GT(box, O) {
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (front) { ctx.beginPath(); traca(front, ctx); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 0.8; ctx.stroke(); }
     if (costa) { ctx.beginPath(); traca(costa, ctx); ctx.strokeStyle = 'rgba(214,228,245,.5)'; ctx.lineWidth = z > 3 ? 1.2 : 0.9; ctx.stroke(); }
-    // números das estações quando chega perto (sem sobrepor)
-    if (EST3 && z >= 3.2 && !mexendo) {
-      var ocup = {}, n = 0, cel = 44;
-      ctx.font = '600 11.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (var i = 0; i < ESTS.length && n < 220; i++) {
+    // números das estações só bem de perto, espaçados e com o globo parado (mexendo, ficam só as cores)
+    if (EST3 && z >= 4.5 && !mexendo && !movendo) {
+      var ocup = {}, n = 0, cw = 84, ch = 52;
+      ctx.font = '600 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (var i = 0; i < ESTS.length && n < 70; i++) {
         projV(EST3[i * 3], EST3[i * 3 + 1], EST3[i * 3 + 2], tmp);
-        if (tmp[2] < 0.15 || tmp[0] < 8 || tmp[1] < 8 || tmp[0] > W - 8 || tmp[1] > H - 8) continue;
+        if (tmp[2] < 0.2 || tmp[0] < 24 || tmp[1] < 20 || tmp[0] > W - 70 || tmp[1] > H - 56) continue;
         var t = valorEst(ESTS[i]); if (t == null) continue;
-        var k = Math.floor(tmp[0] / cel) + ':' + Math.floor(tmp[1] / (cel * 0.6)); if (ocup[k]) continue; ocup[k] = 1; n++;
-        var wd = ctx.measureText(t).width + 10;
-        ctx.fillStyle = 'rgba(8,12,20,.72)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(tmp[0] - wd / 2, tmp[1] - 9, wd, 18, 6); else ctx.rect(tmp[0] - wd / 2, tmp[1] - 9, wd, 18); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.fillText(t, tmp[0], tmp[1] + 0.5);
+        var k = Math.floor(tmp[0] / cw) + ':' + Math.floor(tmp[1] / ch); if (ocup[k]) continue; ocup[k] = 1; n++;
+        ctx.beginPath(); ctx.arc(tmp[0], tmp[1], 2, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,9,16,.8)'; ctx.strokeText(t, tmp[0], tmp[1] - 10);
+        ctx.fillStyle = '#fff'; ctx.fillText(t, tmp[0], tmp[1] - 10);
       }
     }
     // lugar escolhido
@@ -298,7 +302,7 @@ function GT(box, O) {
 
   // ---------- partículas de vento ----------
   var reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var P = null, NP = 0;
+  var P = null, VW = [0, 0, 0];
   function ventoEm(lon, lat) {
     // bilinear na grade de 1°
     var gx = lon + 179.5, gy = 89.5 - lat;
@@ -310,24 +314,31 @@ function GT(box, O) {
     if (c < 0.12) return null;
     var u = UU[i00] * (1 - fx) * (1 - fy) + UU[i10] * fx * (1 - fy) + UU[i01] * (1 - fx) * fy + UU[i11] * fx * fy;
     var v = VV[i00] * (1 - fx) * (1 - fy) + VV[i10] * fx * (1 - fy) + VV[i01] * (1 - fx) * fy + VV[i11] * fx * fy;
-    return [u, v, c];
+    VW[0] = u; VW[1] = v; VW[2] = c; return VW; // sem criar objeto a cada partícula
   }
   function nasce(p) {
-    for (var t = 0; t < 12; t++) {
-      var a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * raio() * 0.98;
-      var ll = desproj(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r);
-      if (ll && ventoEm(ll[0], ll[1])) { p[0] = ll[0]; p[1] = ll[1]; p[2] = 30 + Math.random() * 90; return; }
+    // nasce num ponto da tela que esteja sobre o globo (de perto, o globo é maior que a tela)
+    var r = raio();
+    for (var t = 0; t < 6; t++) {
+      var sx = Math.random() * W, sy = Math.random() * H;
+      if (r < Math.max(W, H)) { var a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * r * 0.98; sx = W / 2 + Math.cos(a) * rr; sy = H / 2 + Math.sin(a) * rr; }
+      var ll = desproj(sx, sy);
+      if (ll && ventoEm(ll[0], ll[1])) { p[0] = ll[0]; p[1] = ll[1]; p[2] = 40 + Math.random() * 80; return; }
     }
     p[2] = 10 + Math.random() * 30; p[0] = NaN;
   }
   function particulas(limpar) {
-    var ctx = tctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!CAM[cam][5] || !UU || reduz) { ctx.clearRect(0, 0, W, H); P = null; return false; }
-    var alvo = Math.round(Math.max(350, Math.min(2600, Math.PI * Math.pow(Math.min(raio(), Math.max(W, H)), 2) / 260)));
-    if (!P || NP !== alvo) { NP = alvo; P = []; for (var i = 0; i < NP; i++) { var p = [0, 0, 0]; nasce(p); p[2] = Math.random() * p[2]; P.push(p); } }
+    var ctx = tctx; ctx.setTransform(tdpr, 0, 0, tdpr, 0, 0);
+    if (!CAM[cam][5] || !UU || reduz) { if (P) { ctx.clearRect(0, 0, W, H); P = null; } return false; }
+    // quantidade pela área do globo na tela; ajusta aos poucos (nunca recria todas de uma vez durante o zoom)
+    var vis = Math.min(Math.PI * raio() * raio(), W * H);
+    var alvo = Math.round(Math.max(300, Math.min(W < 600 ? 1100 : 1800, vis / 330)));
+    if (!P) P = [];
+    for (var i = 0; P.length < alvo && i < 120; i++) { var p = [0, 0, 0]; nasce(p); p[2] = Math.random() * p[2]; P.push(p); }
+    if (P.length > alvo) P.length = alvo;
     if (limpar) ctx.clearRect(0, 0, W, H);
-    else { ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0,0,0,.9)'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
-    var k = 0.0042 / Math.sqrt(z), a = [0, 0, 0], b = [0, 0, 0];
+    else { ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0,0,0,.92)'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
+    var k = 0.007 / Math.pow(z, 0.75), a = [0, 0, 0], b = [0, 0, 0];
     var lotes = [[], [], [], []];
     for (var j = 0; j < P.length; j++) {
       var q = P[j];
@@ -336,12 +347,12 @@ function GT(box, O) {
       var lon = q[0] + w[0] * k / Math.max(0.2, Math.cos(q[1] * D)), lat = q[1] + w[1] * k;
       proj(q[0], q[1], a); proj(lon, lat, b);
       q[0] = lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon; q[1] = lat;
-      if (a[2] < 0.05 || b[2] < 0.05) { q[2] = 0; continue; }
+      if (a[2] < 0.05 || b[2] < 0.05 || b[0] < -20 || b[1] < -20 || b[0] > W + 20 || b[1] > H + 20) { q[2] = 0; continue; }
       var sp = Math.sqrt(w[0] * w[0] + w[1] * w[1]), li = sp < 8 ? 0 : sp < 18 ? 1 : sp < 32 ? 2 : 3;
       lotes[li].push(a[0], a[1], b[0], b[1]);
     }
-    var al = [0.35, 0.55, 0.75, 0.95];
-    ctx.lineWidth = 1.15;
+    var al = [0.32, 0.5, 0.7, 0.9];
+    ctx.lineWidth = 1.35; ctx.lineCap = 'round';
     lotes.forEach(function (l, i) {
       if (!l.length) return;
       ctx.beginPath(); for (var m = 0; m < l.length; m += 4) { ctx.moveTo(l[m], l[m + 1]); ctx.lineTo(l[m + 2], l[m + 3]); }
@@ -363,16 +374,17 @@ function GT(box, O) {
       if (Math.abs(vx) + Math.abs(vy) < 0.002) fling = null;
       else { gira(vx * dt, vy * dt); anim = true; }
     }
-    if (Math.abs(zAlvo - z) > 0.002) { z += (zAlvo - z) * Math.min(1, dt / 70); if (Math.abs(zAlvo - z) <= 0.002) z = zAlvo; sujo = true; anim = true; P = null; }
+    if (Math.abs(zAlvo - z) > 0.002) { z += (zAlvo - z) * Math.min(1, dt / 70); if (Math.abs(zAlvo - z) <= 0.002) z = zAlvo; sujo = true; anim = true; }
+    movendo = anim || voo;
     var mudou = sujo;
     if (sujo) { base(); desenhaGL(); desenhaOv(); sujo = false; }
-    var part = particulas(mudou || mexendo);
-    if (mexendo && !anim && !part) { /* espera o dedo */ }
+    var part = particulas(mudou);
     if (anim || part) raf = requestAnimationFrame(quadro);
-    else if (mexendo === 0 && !anim) tUlt = 0;
+    else tUlt = 0;
+    // parou de mexer: aí sim desenha os números das estações
     if (!anim && !mexendo && fimMov) { fimMov = false; desenhaOv(); }
   }
-  var fimMov = false;
+  var fimMov = false, movendo = false, voo = false, tdpr = 1;
   // dx, dy em px de tela → gira o globo (o ponto sob o dedo acompanha o dedo)
   function gira(dx, dy) {
     var r = raio();
@@ -403,7 +415,7 @@ function GT(box, O) {
     var p = xy(e); pts[e.pointerId] = p;
     if (pin && nPts() >= 2) {
       var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      z = zAlvo = Math.max(ZMIN, Math.min(ZMAX, pin.z * d / pin.d)); P = null;
+      z = zAlvo = Math.max(ZMIN, Math.min(ZMAX, pin.z * d / pin.d));
       gira(m[0] - pin.m[0], m[1] - pin.m[1]); pin.m = m;
       if (O.zoom) O.zoom(z, ZMIN, ZMAX);
     } else if (arr) {
@@ -500,7 +512,7 @@ function GT(box, O) {
     lugar: function (l) {
       L0 = l || null;
       if (L0) { var a0 = lon0, b0 = lat0, a1 = L0.lon, b1 = Math.max(-60, Math.min(60, L0.lat)), t0 = performance.now(); if (a1 - a0 > 180) a0 += 360; if (a0 - a1 > 180) a0 -= 360;
-        (function passo() { var t = Math.min(1, (performance.now() - t0) / 700), s = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; lon0 = a0 + (a1 - a0) * s; lat0 = b0 + (b1 - b0) * s; sujo = true; P = null; pede(); if (t < 1) requestAnimationFrame(passo); else { fimMov = true; if (zAlvo < 2) zoomPara(2); } })(); }
+        (function passo() { var t = Math.min(1, (performance.now() - t0) / 700), s = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; lon0 = a0 + (a1 - a0) * s; lat0 = b0 + (b1 - b0) * s; sujo = true; voo = t < 1; pede(); if (t < 1) requestAnimationFrame(passo); else { fimMov = true; if (zAlvo < 2) zoomPara(2); } })(); }
       sujo = true; pede();
     },
     mostrar: function (s) { wrap.hidden = !s; if (s) { visivel = !document.hidden; W = 0; medir(); sujo = true; pede(); } else { visivel = false; } },

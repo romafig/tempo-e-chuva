@@ -116,7 +116,7 @@ const CSS = GC.CSS + `
 
 // Comportamento de uma instância do mapa (R = elemento raiz, O = opções).
 const MT = `function MT(R,O){var C=${JSON.stringify(CAMADAS.map((c) => [c[0], c[2], c[3], c[1], c[5], c[6], c[7], c[8]]))};
-var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),zb=R.querySelector('.mt-zoom'),L=null,zm=1,ZMAX=4000,gt=null,gtq=0,semGL=!O.gt,gtz=[1,0.75,14],gtInfo='';
+var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),zb=R.querySelector('.mt-zoom'),L=null,zm=1,ZMAX=4000,gt=null,gtq=0,semGL=!O.gt,gtz=[1,0.75,8],gtInfo='';
 // globo próprio (server/globo-cliente.js): medições dos aeroportos desenhadas em WebGL; o mar segue no nullschool
 var GTC=['satelite','radar','chuva','temporais','nuvens','vento','rajadas','temperatura','massas','umidade','pressao'];
 function atual(){return C.filter(function(x){return x[0]===cam})[0];}
