@@ -57,12 +57,19 @@ function GT(box, O) {
     // cor em faixas (como num mapa de isolinhas) e borda nítida onde as medições acabam, em vez de manchas borradas
     'if(uOn>0.5){vec4 f=texture2D(uF,uv);' +
     // de perto: dentro da região detalhada (pedaços de 0,125°) usa a textura fina no lugar da grade de 1°
-    'if(uDOn>0.5){float lo=atan(w.x,w.z)*57.29578,la=asin(clamp(w.y,-1.0,1.0))*57.29578;float dl=mod(lo-uD.x+720.0,360.0),dy=uD.y-la;if(dl<uD.z&&dy>0.0&&dy<uD.w)f=texture2D(uT,vec2(dl/uD.z,dy/uD.w));}' +
+    'if(uDOn>0.5){float lo=atan(w.x,w.z)*57.29578,la=asin(clamp(w.y,-1.0,1.0))*57.29578;float dl=mod(lo-uD.x+720.0,360.0),dy=uD.y-la;if(dl<uD.z&&dy>0.0&&dy<uD.w){vec4 q=texture2D(uT,vec2(dl/uD.z,dy/uD.w));if(q.b>0.004)f=mix(f,q/q.b,q.b);}}' +
     'if(f.a>0.004){float v=mix(clamp(f.r/f.a,0.0,1.0),f.g,smoothstep(0.05,0.3,f.a));v=(floor(v*uB)+0.5)/uB;vec4 k=texture2D(uP,vec2(v,0.5));c=mix(c,k.rgb,k.a*smoothstep(0.1,0.42,f.a)*0.85);}}' +
     'c*=0.5+0.5*z;c+=vec3(0.18,0.42,0.9)*pow(1.0-z,3.0)*0.45;gl_FragColor=vec4(c,1.0);}';
   function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; }
   var pr = gl.createProgram();
   try { gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link'); } catch (e) { wrap.remove(); return null; }
+  // linhas de costa e fronteiras: projetadas pela placa de vídeo (antes, milhares de pontos por quadro no processador)
+  var LVS = 'attribute vec3 p;uniform vec3 uE,uN,uK;uniform vec2 uS,uO;varying float vz;void main(){vz=dot(p,uK);gl_Position=vec4(dot(p,uE)*uS.x+uO.x,dot(p,uN)*uS.y+uO.y,0.0,1.0);}';
+  var LFS = 'precision mediump float;uniform vec4 uCor;varying float vz;void main(){if(vz<0.0)discard;gl_FragColor=uCor*smoothstep(0.0,0.08,vz);}';
+  var lp = gl.createProgram();
+  try { gl.attachShader(lp, sh(gl.VERTEX_SHADER, LVS)); gl.attachShader(lp, sh(gl.FRAGMENT_SHADER, LFS)); gl.linkProgram(lp); if (!gl.getProgramParameter(lp, gl.LINK_STATUS)) throw new Error('link'); } catch (e) { wrap.remove(); return null; }
+  var aP = gl.getAttribLocation(lp, 'p'), UL = {};
+  ['uE', 'uN', 'uK', 'uS', 'uO', 'uCor'].forEach(function (n) { UL[n] = gl.getUniformLocation(lp, n); });
   gl.useProgram(pr);
   var bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   var aL = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(aL); gl.vertexAttribPointer(aL, 2, gl.FLOAT, false, 0, 0);
@@ -138,6 +145,15 @@ function GT(box, O) {
     });
     return a;
   }
+  function linhasGL(a) {
+    var v = [], i;
+    for (i = 3; i < a.length; i += 3) {
+      if (a[i] !== a[i] || a[i - 3] !== a[i - 3]) continue;
+      v.push(a[i - 3], a[i - 2], a[i - 1], a[i], a[i + 1], a[i + 2]);
+    }
+    var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    return { b: b, n: v.length / 3 };
+  }
   function terra(m) {
     var maxT = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
     var tw = maxT >= 4096 && Math.min(screen.width, screen.height) > 700 && !grosso ? 4096 : 2048, th = tw / 2;
@@ -158,7 +174,7 @@ function GT(box, O) {
     x.fillRect(0, (90 + 85.5) / 180 * th, tw, th); // o fundo da Antártida, até o polo
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tL);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    costa = linhas3d(m.terra); front = linhas3d(m.fronteiras);
+    costa = linhasGL(linhas3d(m.terra)); front = linhasGL(linhas3d(m.fronteiras));
     sujo = true; pede();
   }
 
@@ -293,8 +309,8 @@ function GT(box, O) {
       if (!C50[k] && !C50Q[k]) {
         C50Q[k] = 1;
         fetch('/data/mundo-50m/' + k + '.json').then(function (r) { return r.json(); }).then(function (o) {
-          delete C50Q[k]; if (!vivo) return; C50[k] = { c: linhas3d(o.c), f: linhas3d(o.f) };
-          if (!mexendo && !movendo) desenhaOv();
+          delete C50Q[k]; if (!vivo) return; C50[k] = { c: linhasGL(linhas3d(o.c)), f: linhasGL(linhas3d(o.f)) };
+          sujo = true; pede();
         }).catch(function () { delete C50Q[k]; });
       }
     });
@@ -306,8 +322,11 @@ function GT(box, O) {
     var fx = Math.max(0, Math.min(1, gx - x0)), fy = Math.max(0, Math.min(1, gy - y0));
     return (a[(y0 * w + x0) * st + k] * (1 - fx) + a[(y0 * w + x1) * st + k] * fx) * (1 - fy) + (a[(y1 * w + x0) * st + k] * (1 - fx) + a[(y1 * w + x1) * st + k] * fx) * fy;
   }
+  // Retângulo dos pedaços da tela. Começa vazio (canal azul 0 = ainda sem pedaço: a placa de vídeo mostra a grade de 1°)
+  // e cada pedaço que chega é copiado só no seu lugar (120 x 120), sem refazer o resto.
+  var BUF = new Uint8Array(PN * PN * 4);
   function compoe() {
-    var vis = uVis; if (!M || !BASEPX || !vis.length || z < ZDET) return;
+    var vis = uVis; if (!M || !vis.length || z < ZDET) return;
     var cs = camposDe().join('+'), xs = {}, y0 = 99, y1 = -1;
     vis.forEach(function (k) { var q = k.split('-'); xs[+q[0]] = 1; y0 = Math.min(y0, +q[1]); y1 = Math.max(y1, +q[1]); });
     // colunas: a menor faixa contínua (pode atravessar a linha da data)
@@ -315,37 +334,43 @@ function GT(box, O) {
     for (var i = 0; i < cols.length && cols.length > 1; i++) { var d = (cols[(i + 1) % cols.length] - cols[i] + 24) % 24; if (d > gap) { gap = d; ini = cols[(i + 1) % cols.length]; } }
     var nx = cols.length > 1 ? 24 - gap + 1 : 1, ny = y1 - y0 + 1;
     if (nx * ny > 24) return semDetalhe();
-    var w = nx * PN, h = ny * PN, n = w * h, px = new Uint8Array(n * 4), vento = !!CAM[cam][5];
-    var uu = vento ? new Float32Array(n) : null, vv = vento ? new Float32Array(n) : null, cf = vento ? new Float32Array(n) : null;
-    var c = CAM[cam], sc = M.escalas[c[0]], su = M.escalas.u, sv = M.escalas.v, passo = PG / PN;
+    var chave = cs + '|' + cam + '|' + ini + '|' + y0 + '|' + nx + '|' + ny, mudou = false;
+    if (!DET || DET.chave !== chave) {
+      var w = nx * PN, h = ny * PN, vento = !!CAM[cam][5];
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tD);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      DET = { chave: chave, cs: cs, ini: ini, y0: y0, nx: nx, ny: ny, lonA: -180 + ini * PG, latT: 90 - y0 * PG, sl: nx * PG, sa: ny * PG, w: w, h: h, ok: new Uint8Array(nx * ny),
+        uu: vento ? new Float32Array(w * h) : null, vv: vento ? new Float32Array(w * h) : null, cf: vento ? new Float32Array(w * h) : null };
+      mudou = true;
+    }
     for (var ty = 0; ty < ny; ty++) for (var tx = 0; tx < nx; tx++) {
-      var gx = (ini + tx) % 24, gy = y0 + ty, pd = PEDS[cs + '|' + gx + '-' + gy];
-      for (var y = 0; y < PN; y++) for (var x = 0; x < PN; x++) {
-        var o = (ty * PN + y) * w + tx * PN + x;
-        if (pd) {
-          var ii = y * PN + x, cb = pd.conf[ii]; if (!cb) continue;
-          var a = (cb - 1) / 254, U1 = NaN, V1 = NaN, val = NaN;
-          if (pd.u && pd.u[ii] && pd.v[ii]) { U1 = su[0] + (pd.u[ii] - 1) / 254 * (su[1] - su[0]); V1 = sv[0] + (pd.v[ii] - 1) / 254 * (sv[1] - sv[0]); if (vento) { uu[o] = U1; vv[o] = V1; cf[o] = a; } }
-          if (c[0] === 'vel') val = Math.sqrt(U1 * U1 + V1 * V1); else if (pd[c[0]][ii]) val = sc[0] + (pd[c[0]][ii] - 1) / 254 * (sc[1] - sc[0]);
-          if (val === val) { var t = Math.max(0, Math.min(1, (val - c[1]) / (c[2] - c[1]))); px[o * 4] = Math.round(t * a * 255); px[o * 4 + 1] = Math.round(t * 255); px[o * 4 + 3] = Math.round(a * 255); }
-        } else {
-          // pedaço ainda não chegou: a grade de 1° que já se via
-          var lon = -180 + gx * PG + (x + 0.5) * passo, lat = 90 - gy * PG - (y + 0.5) * passo, bx = lon + 179.5, by = 89.5 - lat;
-          px[o * 4] = bil(BASEPX, 360, 180, bx, by, 0, 4); px[o * 4 + 1] = bil(BASEPX, 360, 180, bx, by, 1, 4); px[o * 4 + 3] = bil(BASEPX, 360, 180, bx, by, 3, 4);
-          if (vento) { var wb = ventoBase(lon, lat); if (wb) { uu[o] = wb[0]; vv[o] = wb[1]; cf[o] = wb[2]; } }
-        }
-      }
+      if (DET.ok[ty * nx + tx]) continue;
+      var pd = PEDS[cs + '|' + ((ini + tx) % 24) + '-' + (y0 + ty)];
+      if (pd) { enche(tx, ty, pd); DET.ok[ty * nx + tx] = 1; mudou = true; }
+    }
+    if (mudou) { sujo = true; pede(); }
+  }
+  function enche(tx, ty, pd) {
+    var c = CAM[cam], sc = M.escalas[c[0]], su = M.escalas.u, sv = M.escalas.v, w = DET.w, px = BUF;
+    px.fill(0);
+    for (var y = 0; y < PN; y++) for (var x = 0; x < PN; x++) {
+      var ii = y * PN + x, o = (ty * PN + y) * w + tx * PN + x, cb = pd.conf[ii];
+      if (!cb) continue; // sem medição perto: fica a grade de 1° (azul 0), sem degrau na borda
+      px[ii * 4 + 2] = 255;
+      var a = (cb - 1) / 254, U1 = NaN, V1 = NaN, val = NaN;
+      if (pd.u && pd.u[ii] && pd.v[ii]) { U1 = su[0] + (pd.u[ii] - 1) / 254 * (su[1] - su[0]); V1 = sv[0] + (pd.v[ii] - 1) / 254 * (sv[1] - sv[0]); if (DET.uu) { DET.uu[o] = U1; DET.vv[o] = V1; DET.cf[o] = a; } }
+      if (c[0] === 'vel') val = Math.sqrt(U1 * U1 + V1 * V1); else if (pd[c[0]][ii]) val = sc[0] + (pd[c[0]][ii] - 1) / 254 * (sc[1] - sc[0]);
+      if (val === val) { var t = Math.max(0, Math.min(1, (val - c[1]) / (c[2] - c[1]))); px[ii * 4] = Math.round(t * a * 255); px[ii * 4 + 1] = Math.round(t * 255); px[ii * 4 + 3] = Math.round(a * 255); }
     }
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tD);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    DET = { lonA: -180 + ini * PG, latT: 90 - y0 * PG, sl: nx * PG, sa: ny * PG, w: w, h: h, uu: uu, vv: vv, cf: cf };
-    sujo = true; pede();
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, tx * PN, ty * PN, PN, PN, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
 
   // ---------- desenho ----------
   var tmp = [0, 0, 0];
   function desenhaGL() {
     var r = raio() * dpr;
+    gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.enableVertexAttribArray(aL); gl.vertexAttribPointer(aL, 2, gl.FLOAT, false, 0, 0);
     gl.uniform2f(U.uC, gcv.width / 2, gcv.height / 2); gl.uniform1f(U.uR, r);
     gl.uniform3f(U.uE, E[0], E[1], E[2]); gl.uniform3f(U.uN, N[0], N[1], N[2]); gl.uniform3f(U.uK, K[0], K[1], K[2]);
     gl.uniform1f(U.uOn, temCampo ? 1 : 0);
@@ -353,16 +378,22 @@ function GT(box, O) {
     var cg = CAM[cam][0]; gl.uniform1f(U.uB, cg === 'chu' || cg === 'ray' || cg === 'nuv' ? 255 : 18);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  function traca(a, ctx) {
-    var on = false;
-    for (var i = 0; i < a.length; i += 3) {
-      var x = a[i];
-      if (x !== x) { on = false; continue; }
-      projV(x, a[i + 1], a[i + 2], tmp);
-      if (tmp[2] < 0) { on = false; continue; }
-      if (on) ctx.lineTo(tmp[0], tmp[1]); else { ctx.moveTo(tmp[0], tmp[1]); on = true; }
+    // de perto, o contorno fino (1:50m) só dos pedaços da tela; de longe, o mundo todo em 1:110m
+    var fino = z >= ZDET && uVis.length && uVis.every(function (k) { return C50[k]; });
+    gl.useProgram(lp); gl.enableVertexAttribArray(aP); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform3f(UL.uE, E[0], E[1], E[2]); gl.uniform3f(UL.uN, N[0], N[1], N[2]); gl.uniform3f(UL.uK, K[0], K[1], K[2]);
+    gl.uniform2f(UL.uS, raio() / (W / 2), raio() / (H / 2));
+    var px = 2 / gcv.width, py = 2 / gcv.height, grossa = dpr >= 1.4 || z > 3;
+    function lin(o, a, c, passes) {
+      if (!o || !o.n) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
+      gl.uniform4f(UL.uCor, c[0] * a, c[1] * a, c[2] * a, a);
+      for (var i = 0; i < passes.length; i += 2) { gl.uniform2f(UL.uO, passes[i] * px, passes[i + 1] * py); gl.drawArrays(gl.LINES, 0, o.n); }
     }
+    var um = [0, 0], dois = grossa ? [0, 0, 1, 0, 0, 1] : [0, 0];
+    if (fino) uVis.forEach(function (k) { lin(C50[k].f, 0.2, [1, 1, 1], um); }); else lin(front, 0.2, [1, 1, 1], um);
+    if (fino) uVis.forEach(function (k) { lin(C50[k].c, 0.42, [0.84, 0.9, 0.96], dois); }); else lin(costa, 0.42, [0.84, 0.9, 0.96], dois);
+    gl.disable(gl.BLEND);
   }
   function valorEst(e) {
     var c = CAM[cam][0];
@@ -378,12 +409,6 @@ function GT(box, O) {
   function desenhaOv() {
     var ctx = octx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    // de perto, o contorno fino (1:50m) só dos pedaços que estão na tela; de longe, o mundo todo em 1:110m
-    var fino = z >= ZDET && uVis.length && uVis.every(function (k) { return C50[k]; });
-    ctx.beginPath(); if (fino) uVis.forEach(function (k) { traca(C50[k].f, ctx); }); else if (front) traca(front, ctx);
-    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.8; ctx.stroke();
-    ctx.beginPath(); if (fino) uVis.forEach(function (k) { traca(C50[k].c, ctx); }); else if (costa) traca(costa, ctx);
-    ctx.strokeStyle = 'rgba(214,228,245,.55)'; ctx.lineWidth = z > 3 ? 1.2 : 0.9; ctx.stroke();
     // números das estações só bem de perto, espaçados e com o globo parado (mexendo, ficam só as cores)
     if (EST3 && z >= 4.5 && !mexendo && !movendo) {
       var ocup = {}, n = 0, cw = z >= 6 ? 64 : 84, ch = z >= 6 ? 42 : 52;
@@ -421,7 +446,9 @@ function GT(box, O) {
     if (DET && DET.uu) {
       var dl = ((lon - DET.lonA) % 360 + 360) % 360, dy = DET.latT - lat;
       if (dl < DET.sl && dy > 0 && dy < DET.sa) {
-        var gx = dl / PG * PN - 0.5, gy = dy / PG * PN - 0.5, cc = bil(DET.cf, DET.w, DET.h, gx, gy, 0, 1);
+        var gx = dl / PG * PN - 0.5, gy = dy / PG * PN - 0.5;
+        if (!DET.ok[Math.min(DET.ny - 1, Math.floor(dy / PG)) * DET.nx + Math.min(DET.nx - 1, Math.floor(dl / PG))]) return ventoBase(lon, lat);
+        var cc = bil(DET.cf, DET.w, DET.h, gx, gy, 0, 1);
         if (cc < 0.12) return null;
         VW[0] = bil(DET.uu, DET.w, DET.h, gx, gy, 0, 1); VW[1] = bil(DET.vv, DET.w, DET.h, gx, gy, 0, 1); VW[2] = cc; return VW;
       }
@@ -504,15 +531,20 @@ function GT(box, O) {
     var mudou = sujo;
     if (sujo) { base(); desenhaGL(); desenhaOv(); sujo = false; }
     // enquanto a página rola, o vento espera (a rolagem fica lisa); no celular, 30 quadros por segundo bastam
-    var pula = !mudou && (t - rolou < 220 || (grosso && (quadros++ & 1)));
-    var part = pula ? !!(P && CAM[cam][5]) : particulas(mudou);
+    var part;
+    if (mexendo || anim) { if (rastro) { tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tcv.width, tcv.height); rastro = false; } part = false; }
+    else {
+      var pula = !mudou && (t - rolou < 220 || (grosso && (quadros++ & 1)));
+      part = pula ? !!(P && CAM[cam][5]) : particulas(mudou);
+      if (part) rastro = true;
+    }
     if (anim || part) raf = requestAnimationFrame(quadro);
     else tUlt = 0;
     // parou de mexer: aí sim desenha os números das estações
     if ((anim || mexendo) && t - tFoco > 300) { tFoco = t; foca(false); }
     if (!anim && !mexendo && fimMov) { fimMov = false; foca(true); desenhaOv(); }
   }
-  var fimMov = false, movendo = false, voo = false, tdpr = 1, rolou = -1e9, quadros = 0;
+  var fimMov = false, movendo = false, voo = false, rastro = false, tdpr = 1, rolou = -1e9, quadros = 0;
   var grosso = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
   function rolagem() { rolou = performance.now(); }
   window.addEventListener('scroll', rolagem, { passive: true });
