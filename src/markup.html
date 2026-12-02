@@ -127,7 +127,8 @@
 <label for="busca" class="sr">Buscar cidade ou bairro</label>
 <div class="search-box">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-<input id="busca" type="text" autocomplete="off" placeholder="Buscar cidade ou bairro" value="{{q}}" onChange="{{onQ}}" onKeyDown="{{onKey}}">
+<input id="busca" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Buscar cidade ou bairro" value="{{q}}" onChange="{{onQ}}" onKeyDown="{{onKey}}">
+<button type="button" id="busca-x" class="busca-x" aria-label="Limpar busca" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 <button type="button" id="uf-btn" class="uf-pick" aria-haspopup="dialog" aria-expanded="false" aria-controls="uf-pop" aria-label="Escolher estado no mapa"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span id="uf-lbl">Brasil</span><svg class="uf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
 </div>
 <sc-if value="{{showResults}}" hint-placeholder-val="{{ false }}">
@@ -170,7 +171,7 @@
 </div>
 
 <sc-if value="{{hasTip}}" hint-placeholder-val="{{ false }}">
-<div aria-hidden="true" class="tip" style="left: {{tipLeft}}; top: {{tipTop}}">
+<div aria-hidden="{{tipAria}}" class="{{tipCls}}" style="left: {{tipLeft}}; top: {{tipTop}}">
 <sc-if value="{{tipCity}}" hint-placeholder-val="{{ false }}">
 <div>
 <div class="row-c"><span class="uf-tag">{{tUF}}</span><span class="muted">{{tState}}</span></div>
@@ -178,7 +179,7 @@
 <span class="lvl-chip" style="background: {{tBg}}; color: {{tFg}}">{{tLevel}}</span>
 <div class="tip-type">{{tType}}</div>
 <div class="muted">{{tWhen}}</div>
-<div class="tip-foot">Clique para ver os detalhes</div>
+<sc-if value="{{tipHover}}" hint-placeholder-val="{{ true }}"><div class="tip-foot">Clique para ver os detalhes</div></sc-if>
 </div>
 </sc-if>
 <sc-if value="{{tipRiver}}" hint-placeholder-val="{{ false }}">
@@ -205,7 +206,13 @@
 <sc-for list="{{tBars}}" as="tb" hint-placeholder-count="3">
 <div class="meter"><span class="meter-name">{{tb.name}}</span><span aria-hidden="true" class="meter-track"><span style="width: {{tb.w}}; background: {{tb.bg}}"></span></span><span class="meter-n">{{tb.n}}</span></div>
 </sc-for>
-<div class="tip-foot">Clique para aproximar</div>
+<sc-if value="{{tipHover}}" hint-placeholder-val="{{ true }}"><div class="tip-foot">Clique para aproximar</div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{tipDock}}" hint-placeholder-val="{{ false }}">
+<div class="tip-acts">
+<sc-if value="{{tipHasMore}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{tipMore}}" class="tip-go">{{tipMoreLabel}}</button></sc-if>
+<button type="button" onClick="{{tipClose}}" class="tip-x" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 </div>
 </sc-if>
 </div>

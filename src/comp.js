@@ -75,6 +75,7 @@ class Component extends DCLogic {
     this.anim = null;
     this.drag = null;
     this.pointers = {};
+    this.fling = null; this.vs = []; this.lastTap = null; this.gRect = null; this.gPinch = false;
     this.hoverId = null;
     this.pendingHover = undefined;
     this.zlShown = '';
@@ -1034,11 +1035,38 @@ class Component extends DCLogic {
       this.schedule();
       return;
     }
-    this.anim = {
-      x0: (w / 2 - v.tx) / v.s, y0: (h / 2 - v.ty) / v.s, l0: Math.log(v.s),
-      x1: t.cx, y1: t.cy, l1: Math.log(s1), t0: performance.now(), dur: 650
-    };
+    this.fling = null;
+    // caminho de câmera suave (van Wijk e Nuij): para lugares longe, afasta um pouco, desliza e aproxima
+    const path = this.zoomPath([(w / 2 - v.tx) / v.s, (h / 2 - v.ty) / v.s, w / v.s], [t.cx, t.cy, w / s1]);
+    const dur = Math.max(360, Math.min(950, path.S * 330));
+    this.anim = { path: path, t0: performance.now(), dur: dur };
     this.schedule();
+  }
+
+  // interpolação de zoom e deslocamento (centro x, y e largura visível); devolve a função e o "comprimento" S do caminho
+  zoomPath(p0, p1) {
+    const rho = Math.SQRT2, rho2 = 2, rho4 = 4;
+    const ux0 = p0[0], uy0 = p0[1], w0 = p0[2], ux1 = p1[0], uy1 = p1[1], w1 = p1[2];
+    const dx = ux1 - ux0, dy = uy1 - uy0, d2 = dx * dx + dy * dy;
+    let f, S;
+    if (d2 < 1e-12 || !isFinite(d2)) {
+      S = Math.abs(Math.log(w1 / w0)) / rho;
+      const L = Math.log(w1 / w0);
+      f = (t) => [ux0 + t * dx, uy0 + t * dy, w0 * Math.exp(L * t)];
+    } else {
+      const d1 = Math.sqrt(d2);
+      const b0 = (w1 * w1 - w0 * w0 + rho4 * d2) / (2 * w0 * rho2 * d1);
+      const b1 = (w1 * w1 - w0 * w0 - rho4 * d2) / (2 * w1 * rho2 * d1);
+      const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+      S = (r1 - r0) / rho;
+      const ch0 = Math.cosh(r0), sh0 = Math.sinh(r0);
+      f = (t) => {
+        const s = t * S, u = (w0 / (rho2 * d1)) * (ch0 * Math.tanh(rho * s + r0) - sh0);
+        return [ux0 + u * dx, uy0 + u * dy, (w0 * ch0) / Math.cosh(rho * s + r0)];
+      };
+    }
+    f.S = isFinite(S) ? Math.abs(S) : 1;
+    return f;
   }
 
   // escala em que o estado inteiro cabe na tela
@@ -1219,6 +1247,8 @@ class Component extends DCLogic {
   }
 
   /* ---------- eventos ---------- */
+  // Gestos como num app de mapa: arrastar com inércia, pinça que também move, dois toques para aproximar,
+  // toque com dois dedos para afastar. No celular, tocar num lugar abre um cartão no rodapé do mapa.
 
   bind(el) {
     if (this.boundEl === el) return;
@@ -1226,10 +1256,22 @@ class Component extends DCLogic {
     this.canvas = el;
     this.boundEl = el;
     const rect = () => el.getBoundingClientRect();
+    // a posição do mapa na página é lida uma vez por gesto (ler a cada movimento força o navegador a recalcular a página)
+    const pos = (e) => { const r = this.gRect || rect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const two = () => {
+      const ids = Object.keys(this.pointers), a = this.pointers[ids[0]], b = this.pointers[ids[1]];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+    };
+    const startDrag = (id, p, type, moved) => {
+      const t = performance.now();
+      this.drag = { id: id, x0: p.x, y0: p.y, lx: p.x, ly: p.y, moved: !!moved, type: type, t0: t };
+      this.vs = [{ t: t, x: p.x, y: p.y }];
+    };
     this.h = {
       wheel: (e) => {
         if (!this.G) return;
         e.preventDefault();
+        this.fling = null;
         const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
         // durante a volta ao Brasil, novos giros para fora não interrompem a animação
         if (d > 0 && this.anim && this.anim.reset) return;
@@ -1241,73 +1283,94 @@ class Component extends DCLogic {
       },
       down: (e) => {
         if (!this.G) return;
-        this.anim = null;
-        const r = rect();
-        this.pointers[e.pointerId] = { x: e.clientX - r.left, y: e.clientY - r.top };
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        this.anim = null; this.fling = null;
+        if (!Object.keys(this.pointers).length) { this.gRect = rect(); this.gPinch = false; }
+        const p = pos(e);
+        this.pointers[e.pointerId] = p;
         try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-        const ids = Object.keys(this.pointers);
-        if (ids.length === 2) {
-          const a = this.pointers[ids[0]], b = this.pointers[ids[1]];
-          this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+        this.lastType = e.pointerType;
+        this.dismissSearch();
+        const n = Object.keys(this.pointers).length;
+        if (n === 2) {
+          const c = two();
+          this.pinch = { cx: c.x, cy: c.y, d: c.d, sx: c.x, sy: c.y, sd: c.d, t0: performance.now(), moved: false };
+          this.gPinch = true;
           this.drag = null;
-        } else {
-          const p = this.pointers[e.pointerId];
-          this.drag = { id: e.pointerId, x0: p.x, y0: p.y, tx0: this.view.tx, ty0: this.view.ty, moved: false, type: e.pointerType };
-        }
-        this.pendingHover = null;
-        this.hoverId = null;
+          this.lastTap = null;
+        } else if (n === 1) startDrag(e.pointerId, p, e.pointerType, false);
+        // o quadro do mouse some ao apertar; o cartão aberto por um toque fica até fechar ou tocar em outro lugar
+        if (!(this.state.hover && this.state.hover.dock)) { this.pendingHover = null; this.hoverId = null; }
         this.schedule();
       },
       move: (e) => {
         if (!this.G) return;
-        const r = rect();
-        const x = e.clientX - r.left, y = e.clientY - r.top;
-        if (this.pointers[e.pointerId]) this.pointers[e.pointerId] = { x: x, y: y };
-        const ids = Object.keys(this.pointers);
-        if (this.pinch && ids.length >= 2) {
-          const a = this.pointers[ids[0]], b = this.pointers[ids[1]];
-          const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-          this.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / this.pinch.d);
-          this.pinch.d = d;
+        const tracked = !!this.pointers[e.pointerId];
+        let p;
+        if (tracked) { p = pos(e); this.pointers[e.pointerId] = p; } else { const r = rect(); p = { x: e.clientX - r.left, y: e.clientY - r.top }; }
+        const n = Object.keys(this.pointers).length;
+        const P = this.pinch;
+        if (P && n >= 2) {
+          const c = two();
+          if (!P.moved && (Math.abs(c.d - P.sd) > 8 || Math.hypot(c.x - P.sx, c.y - P.sy) > 8)) P.moved = true;
+          // os dois dedos movem e ampliam ao mesmo tempo, sem tranco
+          this.view.tx += c.x - P.cx; this.view.ty += c.y - P.cy;
+          this.zoomAt(c.x, c.y, c.d / P.d);
+          P.cx = c.x; P.cy = c.y; P.d = c.d;
           return;
         }
-        if (this.drag && this.drag.id === e.pointerId) {
-          const dx = x - this.drag.x0, dy = y - this.drag.y0;
-          if (!this.drag.moved && Math.hypot(dx, dy) > 5) { this.drag.moved = true; el.style.cursor = 'grabbing'; }
-          if (this.drag.moved) {
-            this.view.tx = this.drag.tx0 + dx; this.view.ty = this.drag.ty0 + dy;
+        const d = this.drag;
+        if (d && d.id === e.pointerId) {
+          if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > (d.type === 'mouse' ? 4 : 8)) { d.moved = true; el.style.cursor = 'grabbing'; }
+          if (d.moved) {
+            this.view.tx += p.x - d.lx; this.view.ty += p.y - d.ly;
+            d.lx = p.x; d.ly = p.y;
             this.touched = true;
-            this.lastMove = performance.now();
+            const t = performance.now();
+            this.lastMove = t;
+            this.vs.push({ t: t, x: p.x, y: p.y });
+            while (this.vs.length > 2 && t - this.vs[0].t > 100) this.vs.shift();
             this.clampView();
             this.schedule();
           }
           return;
         }
-        if (e.pointerType === 'mouse') this.moveHover(x, y);
+        if (e.pointerType === 'mouse' && !n) this.moveHover(p.x, p.y);
       },
       up: (e) => {
-        const r = rect();
-        const x = e.clientX - r.left, y = e.clientY - r.top;
-        const d = this.drag;
+        const had = this.pointers[e.pointerId];
+        const p = had ? pos(e) : null;
+        const P = this.pinch, d = this.drag;
         delete this.pointers[e.pointerId];
-        if (Object.keys(this.pointers).length < 2) this.pinch = null;
+        const ids = Object.keys(this.pointers);
         el.style.cursor = 'grab';
-        if (d && d.id === e.pointerId) {
+        if (P) {
+          if (ids.length < 2) {
+            this.pinch = null;
+            const quick = !P.moved && e.type === 'pointerup' && performance.now() - P.t0 < 350;
+            if (quick) { this.drag = null; this.zoomBy(1 / 2); }
+            // tirou um dedo: o outro continua arrastando, sem o mapa travar
+            else if (ids.length === 1) startDrag(Number(ids[0]), this.pointers[ids[0]], this.lastType, true);
+          }
+        } else if (d && d.id === e.pointerId) {
           this.drag = null;
-          if (!d.moved && e.type === 'pointerup') this.click(x, y);
+          if (!d.moved && e.type === 'pointerup' && p) this.tap(p.x, p.y, d.type);
+          else if (d.moved) this.startFling();
+        }
+        if (!ids.length) {
+          this.gRect = null;
+          if (this.gPinch) this.settleZoom();
+          this.gPinch = false;
         }
       },
       leave: (e) => {
-        if (e.pointerType === 'mouse' && !this.drag) { this.hoverId = null; this.pendingHover = null; this.setState({ hover: null }); this.schedule(); }
+        if (e.pointerType === 'mouse' && !this.drag && !(this.state.hover && this.state.hover.dock)) { this.hoverId = null; this.pendingHover = null; this.setState({ hover: null }); this.schedule(); }
       },
       dbl: (e) => {
-        if (!this.G) return;
+        // no toque, os dois toques são tratados em tap()
+        if (!this.G || this.lastType !== 'mouse') return;
         const r = rect();
-        const x = e.clientX - r.left, y = e.clientY - r.top;
-        const v = this.view, f = 2.2;
-        const s2 = v.s * f, wx = (x - v.tx) / v.s, wy = (y - v.ty) / v.s;
-        const tx = x - wx * s2, ty = y - wy * s2;
-        this.animateTo({ cx: (this.size.w / 2 - tx) / s2, cy: (this.size.h / 2 - ty) / s2, s: s2 });
+        this.zoomPointBy(e.clientX - r.left, e.clientY - r.top, 2.2);
       }
     };
     el.style.cursor = 'grab';
@@ -1339,6 +1402,97 @@ class Component extends DCLogic {
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     this.boundEl = null;
   }
+
+  // soltou o dedo em movimento: o mapa continua deslizando e para devagar
+  startFling() {
+    if (this.state.reduce) return;
+    const vs = this.vs;
+    if (!vs || vs.length < 2) return;
+    const a = vs[0], b = vs[vs.length - 1], now = performance.now();
+    const dt = b.t - a.t;
+    if (now - b.t > 70 || dt < 12) return;
+    let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    const sp = Math.hypot(vx, vy);
+    if (sp < 0.25) return;
+    if (sp > 3.5) { vx *= 3.5 / sp; vy *= 3.5 / sp; }
+    this.fling = { vx: vx, vy: vy, t: now };
+    this.schedule();
+  }
+
+  // depois da pinça: afastou além do Brasil (ou do estado escolhido), volta ao enquadramento
+  settleZoom() {
+    if (!this.G || this.pinch || Object.keys(this.pointers).length) return;
+    if (this.checkZoomOut(this.view.s)) return;
+    const min = this.solo ? this.ufFitScale(this.solo) : this.s0;
+    if (this.view.s < min * 0.98) this.resetView();
+  }
+
+  // amplia mantendo parado o ponto tocado (dois toques, duplo clique)
+  zoomPointBy(x, y, f) {
+    const v = this.view;
+    const s1 = Math.min(this.s0 * this.ZMAX, Math.max(this.s0 * 0.9, v.s * f));
+    this.touched = true; this.fling = null;
+    if (this.state.reduce) { this.anim = null; this.zoomAt(x, y, s1 / v.s); return; }
+    this.anim = { pt: true, x: x, y: y, wx: (x - v.tx) / v.s, wy: (y - v.ty) / v.s, l0: Math.log(v.s), l1: Math.log(s1), t0: performance.now(), dur: 320 };
+    this.schedule();
+  }
+
+  // fecha a lista da busca e o teclado ao mexer no mapa
+  dismissSearch() {
+    const a = typeof document !== 'undefined' ? document.activeElement : null;
+    if (a && a.id === 'busca' && a.blur) a.blur();
+    if (this.state.searchOpen) this.setState({ searchOpen: false });
+  }
+
+  // toque (dedo ou caneta): seleciona na hora; dois toques seguidos aproximam
+  tap(x, y, type) {
+    if (type === 'mouse') { this.click(x, y); return; }
+    const now = performance.now(), L = this.lastTap;
+    if (L && now - L.t < 320 && Math.hypot(x - L.x, y - L.y) < 40) {
+      this.lastTap = null;
+      // longe (país ou estado) o primeiro toque já aproxima o estado; perto, o segundo toque amplia ali
+      if (!this.anim && this.view.s / this.s0 >= this.ZC) this.zoomPointBy(x, y, 2.2);
+      return;
+    }
+    this.lastTap = { t: now, x: x, y: y };
+    this.tapAt(x, y);
+  }
+
+  tapAt(x, y) {
+    const rv = this.riverAt(x, y);
+    const g = rv ? null : this.gaugeAt(x, y);
+    if (rv || g) {
+      this.hoverR = rv; this.hoverG = g; this.hoverId = null; this.hoverB = null;
+      this.sheet({ gid: g ? g.id : null, rid: rv ? rv.cod : null });
+      return;
+    }
+    const m = this.pick(x, y);
+    if (!m) { this.closeSheet(); return; }
+    this.hoverR = null; this.hoverG = null; this.hoverId = null; this.hoverB = null;
+    const k = this.view.s / this.s0;
+    const b = this.pickBairro(m, x, y);
+    if (k < this.ZC) { this.focusUF(m.uf); this.sheet({ id: m.id, kind: 'uf' }); }
+    else {
+      if (b) this.focusBairro(b.id, false); else this.focusCity(m.id, false);
+      this.sheet({ id: m.id, bid: b ? b.id : null, kind: 'city' });
+    }
+  }
+
+  // cartão do lugar no rodapé do mapa (celular)
+  sheet(o) { this.pendingHover = undefined; this.setState({ hover: Object.assign({ x: 0, y: 0, dock: true, id: null, bid: null, gid: null, rid: null }, o) }); this.schedule(); }
+  closeSheet() {
+    this.hoverG = null; this.hoverR = null; this.hoverB = null; this.hoverId = null;
+    this.pendingHover = undefined;
+    if (this.state.hover) this.setState({ hover: null });
+    this.schedule();
+  }
+  // escolheu na busca: fecha o teclado e, no celular, mostra o cartão do lugar no mapa
+  afterSearch(o) {
+    const a = typeof document !== 'undefined' ? document.activeElement : null;
+    if (a && a.id === 'busca' && a.blur && this.coarse()) a.blur();
+    if (this.coarse()) { this.hoverR = null; this.hoverG = null; this.sheet(o); }
+  }
+  coarse() { return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches; }
 
   // bairro sob o ponteiro, só quando o zoom já mostra bairros
   pickBairro(m, x, y) {
@@ -1393,16 +1547,41 @@ class Component extends DCLogic {
     if (a) {
       this.lastMove = now;
       const p = Math.min(1, (now - a.t0) / a.dur);
-      const e = 1 - Math.pow(1 - p, 3);
-      const s = Math.exp(a.l0 + (a.l1 - a.l0) * e);
-      const cx = a.x0 + (a.x1 - a.x0) * e, cy = a.y0 + (a.y1 - a.y0) * e;
-      this.view = { s: s, tx: this.size.w / 2 - cx * s, ty: this.size.h / 2 - cy * s };
+      if (a.pt) {
+        // zoom em volta de um ponto: o lugar tocado fica parado sob o dedo
+        const e = 1 - Math.pow(1 - p, 3);
+        const s = Math.exp(a.l0 + (a.l1 - a.l0) * e);
+        this.view = { s: s, tx: a.x - a.wx * s, ty: a.y - a.wy * s };
+        this.clampView();
+      } else {
+        // voos curtos (botões + e −) saem rápido; voos longos aceleram e freiam
+        const e = a.dur <= 420 ? 1 - Math.pow(1 - p, 3) : (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+        const z = a.path(e), s = this.size.w / z[2];
+        this.view = { s: s, tx: this.size.w / 2 - z[0] * s, ty: this.size.h / 2 - z[1] * s };
+      }
       if (p >= 1) this.anim = null; else again = true;
+    }
+    // inércia: depois de soltar, o mapa desliza e perde velocidade aos poucos
+    const fl = this.fling;
+    if (fl && !a) {
+      const dt = Math.min(48, Math.max(1, now - fl.t)), tau = 325, decay = Math.exp(-dt / tau);
+      fl.t = now;
+      const ox = this.view.tx, oy = this.view.ty;
+      this.view.tx += fl.vx * tau * (1 - decay); this.view.ty += fl.vy * tau * (1 - decay);
+      this.clampView();
+      if (Math.abs(this.view.tx - ox) < 0.01) fl.vx = 0;
+      if (Math.abs(this.view.ty - oy) < 0.01) fl.vy = 0;
+      fl.vx *= decay; fl.vy *= decay;
+      this.lastMove = now;
+      if (Math.hypot(fl.vx, fl.vy) < 0.02) this.fling = null; else again = true;
     }
     if (this.draw()) again = true;
     const k = this.view.s / this.s0;
     const zl = k.toFixed(1).replace('.', ',') + '×';
-    if (this.G && zl !== this.zlShown) { this.zlShown = zl; this.setState({ zoomLabel: zl, zoomed: k > 1.15 }); }
+    // o selo do zoom é texto da página: durante o gesto atualiza no máximo ~6 vezes por segundo
+    const busy = !!(this.anim || this.fling || this.pinch || (this.drag && this.drag.moved));
+    if (this.G && zl !== this.zlShown && (!busy || now - (this.zlAt || 0) > 160)) { this.zlShown = zl; this.zlAt = now; this.setState({ zoomLabel: zl, zoomed: k > 1.15 }); }
+    if (busy && zl !== this.zlShown) again = true;
     if (this.pendingHover !== undefined) { const hv = this.pendingHover; this.pendingHover = undefined; this.setState({ hover: hv }); }
     if (again) this.schedule();
   }
@@ -1711,8 +1890,7 @@ class Component extends DCLogic {
     ctx.drawImage(b.c, 0, 0);
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * v.tx, dpr * v.ty);
     ctx.lineJoin = 'round';
-    // bairros na tela (só os já carregados), para destaque e nomes
-    const bVis = k >= this.ZB ? this.bairroCities(-v.tx / s, -v.ty / s, (w - v.tx) / s, (h - v.ty) / s, false) : [];
+    // bairro escolhido e bairro sob o mouse
     if (k >= this.ZB) {
       const fb = this.state.bairroId && G.byId[this.state.bairroId.slice(0, 7)];
       const sel = fb && fb.bById && fb.bById[this.state.bairroId];
@@ -1741,7 +1919,52 @@ class Component extends DCLogic {
       }
     }
 
-    // rótulos em pixels de tela
+    // rótulos, pluviômetros, rios e alertas (em pixels de tela). Pintados numa camada guardada com folga nas bordas:
+    // durante o gesto só essa imagem acompanha o mapa; parado, é repintada nítida.
+    this.drawLabelLayer(ctx, moving);
+    return more;
+  }
+
+  drawLabelLayer(ctx, moving) {
+    const c = this.canvas, v = this.view, dpr = this.size.dpr, sw = this.size.w, sh = this.size.h;
+    let L = this.lb;
+    const r = L ? v.s / L.s : 1;
+    const fits = L && L.dw === c.width && L.dh === c.height && L.ver === this.baseVer && r > 0.7 && r < 1.45 && this.lbCovers(L);
+    // o que muda os rótulos parado: vista, mouse, lugar escolhido e dados novos
+    const key = moving ? '' : [v.s, v.tx, v.ty, c.width, c.height, this.baseVer, this.hoverId, this.hoverG && this.hoverG.id, this.hoverR && this.hoverR.cod, this.focus && this.focus.k, this.focus && this.focus.id, this.solo, this.showGauges, this.gAt, this.gauges && this.gauges.length, this.riosAt, this.cemAt, this.bLoaded.length, this.alerts && this.alerts.length, this.state.t].join('|');
+    if (!moving && L && L.key === key) { /* nada mudou: só desenha a camada guardada */ } else if (!moving || !fits) {
+      const M = Math.round(Math.max(sw, sh) * 0.2);
+      const W = sw + 2 * M, H = sh + 2 * M;
+      const lc = this.lbC || (this.lbC = document.createElement('canvas'));
+      const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+      if (lc.width !== cw) lc.width = cw;
+      if (lc.height !== ch) lc.height = ch;
+      const lx = lc.getContext('2d');
+      lx.setTransform(1, 0, 0, 1, 0, 0);
+      lx.clearRect(0, 0, cw, ch);
+      this.drawLabels(lx, dpr, W, H, M);
+      L = this.lb = { s: v.s, tx: v.tx, ty: v.ty, M: M, dw: c.width, dh: c.height, ver: this.baseVer, key: key };
+    }
+    const k = v.s / L.s;
+    ctx.setTransform(k, 0, 0, k, dpr * (v.tx - k * (L.M + L.tx)), dpr * (v.ty - k * (L.M + L.ty)));
+    ctx.imageSmoothingQuality = moving ? 'low' : 'high';
+    ctx.drawImage(this.lbC, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // a camada guardada ainda cobre a tela inteira na vista atual?
+  lbCovers(L) {
+    const v = this.view, k = v.s / L.s, sw = this.size.w, sh = this.size.h;
+    // canto da camada (em pixels de tela da vista atual)
+    const x0 = v.tx - k * (L.M + L.tx), y0 = v.ty - k * (L.M + L.ty);
+    const x1 = x0 + k * (sw + 2 * L.M), y1 = y0 + k * (sh + 2 * L.M);
+    return x0 <= 0 && y0 <= 0 && x1 >= sw && y1 >= sh;
+  }
+
+  drawLabels(ctx, dpr, w, h, ox) {
+    const G = this.G, v = this.view, s = v.s, k = s / this.s0, f = this.focus;
+    const vx0 = (-ox - v.tx) / s, vy0 = (-ox - v.ty) / s;
+    const bVis = k >= this.ZB ? this.bairroCities(vx0, vy0, vx0 + w / s, vy0 + h / s, false) : [];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textBaseline = 'middle';
     const fam = '"Public Sans", system-ui, sans-serif';
@@ -1749,7 +1972,7 @@ class Component extends DCLogic {
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'; ctx.strokeText(txt, x, y);
       ctx.fillStyle = '#FFFFFF'; ctx.fillText(txt, x, y);
     };
-    const sx = (x) => x * s + v.tx, sy = (y) => y * s + v.ty;
+    const sx = (x) => x * s + v.tx + ox, sy = (y) => y * s + v.ty + ox;
 
     // alertas de risco do CEMADEN: triângulo no centro do município
     if (this.cemAlerts) {
@@ -1821,30 +2044,41 @@ class Component extends DCLogic {
       const alpha = Math.min(1, Math.max(0, (3.6 - k) / 1.2));
       ctx.globalAlpha = alpha;
       const callouts = [];
-      Object.keys(this.UF).forEach((code) => {
+      // tela estreita: os estados com mais aviso escrevem primeiro; quem sobrepõe fica só com o ponto colorido
+      const narrow = this.size.w < 760;
+      const ufBoxes = [];
+      const codes = Object.keys(this.UF);
+      if (narrow) codes.sort((a, b) => { const ia = ufInfo(a), ib = ufInfo(b); return ib.dom - ia.dom || ib.pct - ia.pct; });
+      codes.forEach((code) => {
         const sig = this.UF[code][0];
         const info = ufInfo(code);
         const p = G.ufC[code];
         if (!p) return;
         const x = sx(p[0]), y = sy(p[1]);
         if (x < -40 || x > w + 40 || y < -40 || y > h + 40) return;
-        if (w >= 760 && k < 2.4 && this.CALLOUTS.indexOf(sig) >= 0) { callouts.push({ sig: sig, x: x, y: y, info: info }); return; }
+        if (this.size.w >= 760 && k < 2.4 && this.CALLOUTS.indexOf(sig) >= 0) { callouts.push({ sig: sig, x: x, y: y, info: info }); return; }
         if (sig === 'DF' && k < 2.4) return;
         ctx.font = '700 12px ' + fam;
         ctx.textAlign = 'left';
         const label = sig + '  ' + info.pct + '%';
         const tw = ctx.measureText(label).width;
         const lx = x - tw / 2 + 5;
-        ctx.beginPath(); ctx.arc(lx - 8, y, 3.8, 0, Math.PI * 2);
+        let room = true;
+        if (narrow) {
+          const bx = [lx - 13, y - 9, lx + tw + 2, y + 9];
+          room = !ufBoxes.some((q) => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1]);
+          if (room) ufBoxes.push(bx);
+        }
+        ctx.beginPath(); ctx.arc(room ? lx - 8 : x, y, 3.8, 0, Math.PI * 2);
         ctx.fillStyle = this.FILL[info.dom] === this.FILL[0] ? '#8A8A8A' : this.FILL[info.dom];
         ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
-        halo(label, lx, y);
+        if (room) halo(label, lx, y);
       });
       if (callouts.length) {
         let right = 0;
         const gb = G.bb;
         right = sx(gb[2]) + 26;
-        right = Math.min(right, w - 86);
+        right = Math.min(right, ox + this.size.w - 86);
         const groupA = callouts.filter((o) => ['RN', 'PB', 'PE', 'AL', 'SE'].indexOf(o.sig) >= 0)
           .sort((a, b) => ['RN', 'PB', 'PE', 'AL', 'SE'].indexOf(a.sig) - ['RN', 'PB', 'PE', 'AL', 'SE'].indexOf(b.sig));
         const groupB = callouts.filter((o) => ['ES', 'RJ'].indexOf(o.sig) >= 0)
@@ -1924,7 +2158,7 @@ class Component extends DCLogic {
         ctx.textAlign = 'left';
       }
     }
-    return more;
+
   }
 
   /* ---------- informações do aviso ---------- */
@@ -2062,7 +2296,7 @@ class Component extends DCLogic {
       const rank = (x, y) => (y.major ? 1 : 0) - (x.major ? 1 : 0) || x.n.length - y.n.length;
       a.sort(rank); b.sort(rank);
       res = a.concat(b).slice(0, 5).map((m) => ({
-        name: m.name, uf: this.UF[m.uf][0], lv: m.lv, go: () => this.focusCity(m.id, true)
+        name: m.name, uf: this.UF[m.uf][0], lv: m.lv, go: () => { this.focusCity(m.id, true); this.afterSearch({ id: m.id, kind: 'city' }); }
       }));
       // bairros oficiais (IBGE): começa com o texto primeiro
       if (q.length >= 3) {
@@ -2081,7 +2315,7 @@ class Component extends DCLogic {
           const m = G.byId[r.mun];
           if (!m) return;
           const bz = m.bById && m.bById[r.code];
-          res.push({ name: r.name + ', ' + m.name, uf: this.UF[m.uf][0], lv: bz ? bz.lv : m.lv, go: () => this.focusBairro(r.code, true) });
+          res.push({ name: r.name + ', ' + m.name, uf: this.UF[m.uf][0], lv: bz ? bz.lv : m.lv, go: () => { this.focusBairro(r.code, true); this.afterSearch({ id: m.id, bid: r.code, kind: 'city' }); } });
         });
       }
     }
@@ -2100,11 +2334,27 @@ class Component extends DCLogic {
     const hr = hv && hv.rid && this.hoverR && this.hoverR.cod === hv.rid ? this.hoverR : null;
     v.hasTip = !!(hv && (hg || hr || G.byId[hv.id]));
     v.tipCity = false; v.tipUF = false; v.tipGauge = false; v.tipRiver = false;
+    // cartão do toque (preso no rodapé do mapa, com botões) ou quadro do mouse (segue o ponteiro)
+    const dock = !!(hv && hv.dock);
+    v.tipDock = dock; v.tipHover = !dock;
+    v.tipCls = dock ? 'tip dock' : 'tip';
+    v.tipAria = dock ? 'false' : 'true';
+    v.tipClose = () => this.closeSheet();
+    v.tipMore = () => {
+      const d = typeof document !== 'undefined' && document.getElementById('detalhes');
+      if (!d) return;
+      const y = d.getBoundingClientRect().top + (window.scrollY || 0) - 76;
+      window.scrollTo({ top: Math.max(0, y), behavior: s.reduce ? 'auto' : 'smooth' });
+    };
+    v.tipHasMore = false;
     if (v.hasTip) {
       const m = G.byId[hv.id];
       const cw = this.size.w, ch = this.size.h;
-      v.tipLeft = (hv.x + 18 + 270 > cw ? Math.max(8, hv.x - 18 - 270) : hv.x + 18) + 'px';
-      v.tipTop = (hv.y + 18 + 190 > ch ? Math.max(8, hv.y - 18 - 190) : hv.y + 18) + 'px';
+      v.tipLeft = dock ? '' : (hv.x + 18 + 270 > cw ? Math.max(8, hv.x - 18 - 270) : hv.x + 18) + 'px';
+      v.tipTop = dock ? '' : (hv.y + 18 + 190 > ch ? Math.max(8, hv.y - 18 - 190) : hv.y + 18) + 'px';
+      const asCity = hv.kind ? hv.kind === 'city' : k >= this.ZC;
+      v.tipHasMore = dock && !hg && !hr;
+      v.tipMoreLabel = asCity ? 'Ver avisos e previsão' : 'Ver resumo do estado';
       if (hr) {
         v.tipRiver = true;
         v.tName = hr.rio || 'Rio'; v.tState = 'Estação ' + hr.name;
@@ -2115,7 +2365,7 @@ class Component extends DCLogic {
         v.tName = hg.name || 'Pluviômetro'; v.tState = hg.city + ' - ' + hg.uf;
         v.tMM = this.fmtMM(hg.mm); v.tGBg = this.gColor(hg.mm);
         v.tGSrc = 'Pluviômetro ' + hg.rede + ' · chuva das últimas 24 h, medida até ' + this.hhmm(this.gAt);
-      } else if (k >= this.ZC) {
+      } else if (asCity) {
         v.tipCity = true;
         const hb = hv.bid && m.bById ? m.bById[hv.bid] : null;
         const x = hb || m;

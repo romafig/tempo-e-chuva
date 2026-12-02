@@ -189,7 +189,7 @@ const pending = new Set(); let queued = false;
 const acts = {}; let actN = 0; const regionActs = {}; const regionEls = {};
 const esc = (v) => (v == null ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
 const mkA = (name) => (ev, fn) => { const id = 'a' + (++actN); acts[id] = { ev: ev, fn: fn }; (regionActs[name] = regionActs[name] || []).push(id); return id; };
-let comp = null, qInput = null, tlInput = null, ufSel = null;
+let comp = null, qInput = null, qClear = null, tlInput = null, ufSel = null;
 
 // números que contam até o valor novo (como os contadores animados), respeitando "reduzir movimento"
 const lastCount = {};
@@ -329,6 +329,7 @@ function flush() {
   if (comp.canvas) comp.canvas.style.touchAction = vals.touchAction;
   document.body.classList.toggle('calmo', !!comp.state.reduce);
   if (qInput && qInput.value !== comp.state.q) qInput.value = comp.state.q;
+  if (qClear) qClear.hidden = !comp.state.q;
   if (ufSel) {
     const sg = comp.solo ? comp.UF[comp.solo][0] : '';
     const lb = document.getElementById('uf-lbl');
@@ -479,6 +480,9 @@ function boot() {
     if (a && a.ev === 'input') a.fn(e);
   });
   qInput = document.getElementById('busca');
+  qClear = document.getElementById('busca-x');
+  if (qClear && qInput) qClear.addEventListener('click', () => { comp.setState({ q: '', searchOpen: false }); qInput.value = ''; qClear.hidden = true; qInput.focus(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && comp.state.hover && comp.state.hover.dock) comp.closeSheet(); });
   if (qInput) {
     qInput.addEventListener('input', (e) => comp.setState({ q: e.target.value, searchOpen: true }));
     qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') comp.renderVals().onKey(e); });
@@ -651,6 +655,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .search-box:focus-within{border-color:rgba(255,255,255,.55);box-shadow:0 0 0 4px rgba(255,255,255,.08)}
 .search-box input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--map-text);font-size:16px;min-height:48px}
 .search-box input::placeholder{color:var(--map-muted)}
+.busca-x{flex:none;width:30px;height:30px;margin-right:-4px;display:grid;place-items:center;border-radius:999px;border:0;background:rgba(255,255,255,.1);color:var(--map-soft);cursor:pointer}.busca-x[hidden]{display:none}.busca-x:active{transform:scale(.92)}
+canvas[data-radar-map],.map-br,.tip,.timeline,.chips{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+canvas[data-radar-map]{-webkit-user-select:none;user-select:none}
+.icon-btn,.chip,.btn-play,.btn-live,.map-leg-btn,.uf-pick,.result,.tip-go,.tip-x{touch-action:manipulation}
 .uf-pick{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;margin-right:-6px;padding:0 10px 0 11px;border-radius:999px;border:1px solid var(--map-line);background:transparent;color:var(--map-soft);font:inherit;font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
 .uf-pick:hover,.uf-pick:focus-visible,.uf-pick[aria-expanded="true"]{color:var(--map-text);border-color:rgba(255,255,255,.42);outline:none}
 .uf-pick.on{color:#000;background:#fff;border-color:#fff}
@@ -681,7 +689,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .uf-fd{position:fixed;inset:0;z-index:119;background:rgba(0,0,0,.55);opacity:0;transition:opacity .2s;pointer-events:none}.uf-fd.open{opacity:1;pointer-events:auto}.uf-fd[hidden]{display:none}
 @media (max-width:640px){.uf-pop{left:0!important;right:0!important;top:auto!important;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:22px 22px 0 0;transform:translateY(24px);transform-origin:bottom center;padding-bottom:env(safe-area-inset-bottom,0px)}.uf-pop.open{transform:none}.uf-pop::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:rgba(255,255,255,.22);margin:8px auto 0}.uf-op{padding:12px 10px;font-size:15.5px}}
 body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
-.results{margin-top:6px;border-radius:14px;overflow:hidden;background:rgba(10,10,10,.96);border:1px solid var(--map-line);animation:pop .18s ease-out}
+.results{margin-top:6px;border-radius:14px;overflow:auto;overscroll-behavior:contain;max-height:min(420px,60vh);background:rgba(10,10,10,.96);border:1px solid var(--map-line);animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .result{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:8px 14px;background:transparent;border:0;border-top:1px solid rgba(255,255,255,.08);text-align:left;cursor:pointer;color:var(--map-text)}
 .result:first-child{border-top:0}
@@ -704,6 +712,13 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 .icon-btn:active{transform:scale(.92)}
 .tip{position:absolute;width:270px;max-width:calc(100% - 16px);pointer-events:none;z-index:5;padding:14px 16px;border-radius:14px;background:rgba(10,10,10,.94);border:1px solid var(--map-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.8);animation:pop .14s ease-out;color:var(--map-text)}
 .tip-name{font-weight:800;font-size:19px;margin:8px 0 10px;line-height:1.15}
+.tip.dock{left:10px!important;top:auto!important;right:66px;bottom:10px;width:auto;max-width:440px;pointer-events:auto;padding:14px 14px 12px 16px;border-radius:18px;background:rgba(12,12,12,.96);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);animation:sheet .28s var(--ease);touch-action:manipulation}
+.tip.dock .tip-name{font-size:18px;margin:6px 0 8px}.tip.dock .tip-type{margin-top:8px}
+@keyframes sheet{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.tip-acts{display:flex;align-items:center;gap:8px;margin-top:12px}
+.map-leg-wrap,.zoom-chip{transition:opacity .2s}.mapbox:has(.tip.dock) .map-leg-wrap,.mapbox:has(.tip.dock) .zoom-chip{opacity:0;pointer-events:none}
+.tip-go{flex:1;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#fff;color:#000;font-weight:800;font-size:14.5px;cursor:pointer;transition:transform .15s}.tip-go:active{transform:scale(.97)}
+.tip-x{flex:none;width:44px;height:44px;margin-left:auto;display:grid;place-items:center;border-radius:999px;border:1px solid var(--map-line);background:transparent;color:var(--map-soft);cursor:pointer}.tip-x:active{transform:scale(.94)}
 .tip-name-in{margin:0}
 .tip-type{margin-top:10px;font-weight:600;font-size:15px}
 .tip-big{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}
@@ -907,6 +922,8 @@ ${require('../server/mapa-tempo').LANDING.CSS}
 .chip-btn{display:none}
 .map-hint{display:none}
 .map-br{right:10px;bottom:10px}
+.result{min-height:50px}
+.results{max-height:52svh}
 .icon-btn{width:44px;height:44px}
 .timeline{padding:10px 12px;gap:10px}
 .tl-track{flex-basis:100%;order:2}
