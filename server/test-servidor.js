@@ -56,6 +56,25 @@ const paginas = require('./paginas');
   // localização por IP com a base DB-IP local (montada aqui de um CSV mínimo, sem baixar nada)
   process.env.GEOIP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-geo-'));
   delete require.cache[require.resolve('./geoip')];
+  // globo do tempo: leitura do CSV da NOAA (aspas na 1ª coluna, CAVOK, estação sem posição, leitura velha) e grade
+  const GTM = require('./globo-tempo');
+  const cab = 'raw_text,station_id,observation_time,latitude,longitude,temp_c,dewpoint_c,wind_dir_degrees,wind_speed_kt,wind_gust_kt,visibility_statute_mi,altim_in_hg,sea_level_pressure_mb,wx_string,sky_cover,cloud_base_ft_agl,sky_cover,cloud_base_ft_agl';
+  const csvG = [cab,
+    '"METAR SBGR 021700Z 29010KT CAVOK 27/21 Q1013",SBGR,2026-12-02T17:00:00.000Z,-23.4320,-46.4690,27,21,290,10,,6+,29.91,,,,,,',
+    '"METAR XXXX 021700Z 09020G35KT +TSRA BKN010 OVC050 20/19",XXXX,2026-12-02T17:00:00.000Z,-22.9,-43.2,20,19,90,20,35,1,29.80,1009.5,+TSRA,BKN,1000,OVC,5000',
+    '"METAR KQFX 021710Z AUTO 08/07",KQFX,2026-12-02T17:10:00.000Z,-99.9900,-99.9900,8,7,,,,,,,,,,,',
+    '"METAR VELH 021000Z 18/10",VELH,2026-12-02T10:00:00.000Z,10,10,18,10,,,,,,,,,,,'].join('\n');
+  const og = GTM.montar(csvG, Date.parse('2026-12-02T17:15:00Z'));
+  assert.deepStrictEqual(og.meta.est.map((e) => e[0]), ['SBGR', 'XXXX'], 'sem posição e velha ficam de fora');
+  const xg = og.meta.est[1];
+  assert.ok(xg[6] === 37 && xg[7] === 65 && xg[8] === 1010 && xg[9] === 100 && xg[5] === 90, 'vento, rajada, pressão, nuvens: ' + xg);
+  assert.deepStrictEqual(GTM.tempoPresente('+TSRA'), [3, 1]); assert.deepStrictEqual(GTM.tempoPresente('VCSH BR'), [0, 0]);
+  assert.strictEqual(og.meta.est[0][9], 0, 'CAVOK = céu limpo');
+  assert.strictEqual(og.bin.length, og.meta.w * og.meta.h * og.meta.ordem.length);
+  // célula de SP tem temperatura; o meio do Atlântico Sul não tem nada
+  const tg = Buffer.from(og.bin.subarray(0, 64800)); for (let i = 1; i < 64800; i++) if (i % 360) tg[i] = (tg[i - 1] + tg[i]) & 255;
+  const celG = (lat, lon) => Math.floor(89.5 - lat + 0.5) * 360 + Math.floor(lon + 180);
+  assert.ok(tg[celG(-23.5, -46.5)] > 0 && tg[celG(-30, -20)] === 0, 'grade só perto das estações');
   const GI = require('./geoip');
   assert.deepStrictEqual(GI.ip6('2804:7010:4e6::1'), [0x28047010, 0x04e60000]);
   assert.deepStrictEqual(GI.campos('1.0.0.0,1.0.0.255,SA,BR,"São Paulo","Herval d\'Oeste",-1,2'), ['1.0.0.0', '1.0.0.255', 'SA', 'BR', 'São Paulo', "Herval d'Oeste", '-1', '2']);
@@ -200,6 +219,8 @@ const paginas = require('./paginas');
   h = await fetch(url('/api/push/chave')); const k = await h.json(); assert.strictEqual(P.unb64u(k.chave).length, 65);
   h = await fetch(url('/api/push/inscrever'), { method: 'POST', headers: { origin: 'https://outro-site.test', 'content-type': 'application/json' }, body: '{}' });
   assert.strictEqual(h.status, 403, 'outra origem');
+  h = await fetch(url('/js/globo-tempo.' + require('./globo-cliente').VERSAO + '.js')); assert.ok(h.status === 200 && /immutable/.test(h.headers.get('cache-control')) && (await h.text()).includes('window.GT=GT'));
+  h = await fetch(url('/data/mundo-110m.json')); assert.strictEqual(h.status, 200);
   h = await fetch(url('/data/../server/push.js')); assert.strictEqual(h.status, 404);
   h = await fetch(url('/data/push/vapid.json')); assert.strictEqual(h.status, 404, 'chave privada nunca é servida');
   servidor.close();

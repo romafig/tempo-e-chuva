@@ -4,8 +4,9 @@
 // Os dados e o mapa animado vêm do Windy (embed público e gratuito, com a marca deles visível),
 // que junta satélites GOES/Meteosat, radares e modelos ECMWF/GFS. Nada aqui é inventado:
 // o site só escolhe a camada e o enquadramento.
-// A visão de globo (e a temperatura do mar, que o Windy não libera no embed) usa o earth.nullschool.net,
-// também público, com dados GFS/NCEP, WAVEWATCH III, OSCAR e OSTIA.
+// A visão de globo é nossa (server/globo-cliente.js, WebGL): medições reais dos aeroportos do mundo (METAR da NOAA,
+// server/globo-tempo.js). Só as camadas do mar no globo (e a temperatura do mar, que o Windy não libera no embed)
+// usam o earth.nullschool.net, também público, com dados WAVEWATCH III, OSCAR e OSTIA.
 
 // Ícones de linha (24x24, traço na cor do texto), no lugar de emojis.
 const IC = {
@@ -63,7 +64,10 @@ const GRUPOS = [
 const CAMADAS = [].concat(...GRUPOS.map((g) => g[1]));
 const AREAS = { brasil: 'Brasil', mundo: 'Mundo', globo: 'Globo 3D' };
 
-const CSS = `.mtc{min-width:0}
+const GC = require('./globo-cliente');
+const GT_URL = '/js/globo-tempo.' + GC.VERSAO + '.js';
+const CSS = GC.CSS + `
+.mtc{min-width:0}
 .mt-bar{display:flex;flex-wrap:wrap;gap:14px 26px;margin:0 0 16px}
 .mt-g{display:flex;flex-direction:column;gap:8px;min-width:0}
 .mt-gl{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
@@ -112,7 +116,14 @@ const CSS = `.mtc{min-width:0}
 
 // Comportamento de uma instância do mapa (R = elemento raiz, O = opções).
 const MT = `function MT(R,O){var C=${JSON.stringify(CAMADAS.map((c) => [c[0], c[2], c[3], c[1], c[5], c[6], c[7], c[8]]))};
-var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),zb=R.querySelector('.mt-zoom'),L=null,zm=1,ZMAX=4000;
+var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),zb=R.querySelector('.mt-zoom'),L=null,zm=1,ZMAX=4000,gt=null,gtq=0,semGL=!O.gt,gtz=[1,0.75,14],gtInfo='';
+// globo próprio (server/globo-cliente.js): medições dos aeroportos desenhadas em WebGL; o mar segue no nullschool
+var GTC=['satelite','radar','chuva','temporais','nuvens','vento','rajadas','temperatura','massas','umidade','pressao'];
+function atual(){return C.filter(function(x){return x[0]===cam})[0];}
+function proprio(c){return area==='globo'&&!semGL&&GTC.indexOf(c[0])>=0;}
+function abreGT(){if(gt){gt.mostrar(true);gt.camada(cam);return;}if(gtq)return;gtq=1;var s=document.createElement('script');s.src=O.gt;s.async=true;
+s.onload=function(){try{gt=window.GT?window.GT(box,{cam:cam,lugar:L,info:function(t){gtInfo=t+(window.matchMedia&&matchMedia('(pointer:coarse)').matches?' Arraste para girar; dois dedos ou + e − para aproximar.':' Arraste para girar; roda do mouse ou + e − para aproximar.');if(proprio(atual()))info.textContent=gtInfo;},zoom:function(z,a,b){gtz=[z,a,b];marca();},perdeu:function(){if(gt)gt.parar();gt=null;semGL=true;vai();}}):null;}catch(e){gt=null;}if(!gt)semGL=true;vai();};
+s.onerror=function(){semGL=true;vai();};document.head.appendChild(s);}
 // lugar escolhido na busca ou no mapa da página inicial (src/comp.js avisaLugar): o mapa centraliza e marca o ponto
 function valido(d){return d&&isFinite(d.lat)&&isFinite(d.lon)&&Math.abs(d.lat)<=90&&Math.abs(d.lon)<=180?d:null;}
 try{L=valido(window.tecLugar)||valido(JSON.parse(localStorage.getItem('tec-lugar')||'null'));}catch(e){}
@@ -128,12 +139,16 @@ function marca(){R.querySelectorAll('[data-cam]').forEach(function(b){b.setAttri
 R.querySelectorAll('[data-area]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-area')===area)});
 var c=C.filter(function(x){return x[0]===cam})[0],b=R.querySelector('[data-cam="'+cam+'"]');
 if(nome&&b)nome.innerHTML=b.innerHTML;
-var nsv=area==='globo'||c[1]===null;if(zb){zb.hidden=!nsv;var bs=zb.querySelectorAll('[data-z]');bs[0].disabled=zm>=7.9;bs[1].disabled=zm<=0.61;}
-info.textContent=(area==='globo'&&c[7]?c[7]:c[4])+(area==='globo'||c[1]===null?' Gire o globo arrastando; use + e − para aproximar ou afastar.':'');
+var nsv=area==='globo'||c[1]===null,pp=proprio(c);if(zb){zb.hidden=!nsv;var bs=zb.querySelectorAll('[data-z]');bs[0].disabled=pp?gtz[0]>=gtz[2]-0.01:zm>=7.9;bs[1].disabled=pp?gtz[0]<=gtz[1]+0.01:zm<=0.61;}
+if(pp)info.textContent=gtInfo||c[4];else info.textContent=(area==='globo'&&c[7]?c[7]:c[4])+(area==='globo'||c[1]===null?' Gire o globo arrastando; use + e − para aproximar ou afastar.':'');
 if(lug){lug.hidden=!L;if(L){lug.querySelector('b').textContent=L.nome||'Seu lugar';lug.title='Lugar marcado no mapa: '+(L.nome||'escolhido na busca');}}
 if(abre)abre.href='/mapa-do-tempo#'+cam+(area!=='brasil'?'-'+area:'');}
 var ult='',tam=0,pend=false;
-function vai(){marca();if(!ok)return;var u=url();if(u===ult)return;
+function vai(){marca();if(!ok)return;
+if(proprio(atual())){Array.prototype.forEach.call(box.querySelectorAll('iframe'),function(x){x.style.display='none';});if(ult){f.src='about:blank';ult='';}abreGT();
+if(O.hash)try{history.replaceState(null,'','#'+cam+(area!==O.areas[0]?'-'+area:''))}catch(e){}return;}
+if(gt)gt.mostrar(false);Array.prototype.forEach.call(box.querySelectorAll('iframe'),function(x){x.style.display='';});
+var u=url();if(u===ult)return;
 // o globo se centraliza pelo tamanho da janela dele na hora que abre: só carrega com o quadro já medido
 if(u.indexOf('nullschool')>=0&&box.clientWidth<50){pend=true;return;}
 var ns2=ult.indexOf('nullschool')>=0&&u.indexOf('nullschool')>=0;ult=u;tam=box.clientWidth;
@@ -141,10 +156,10 @@ var ns2=ult.indexOf('nullschool')>=0&&u.indexOf('nullschool')>=0;ult=u;tam=box.c
 if(ns2){f.src='about:blank';setTimeout(function(){if(ult===u)f.src=u;},60);}else f.src=u;
 if(O.hash)try{history.replaceState(null,'','#'+cam+(area!==O.areas[0]?'-'+area:''))}catch(e){}}
 function rola(){var b=R.querySelector('[data-cam][aria-pressed=true]'),bar=R.querySelector('.mt-bar');if(b&&bar&&window.innerWidth<600)bar.scrollLeft=b.offsetLeft-bar.clientWidth/2+b.clientWidth/2;}
-R.addEventListener('click',function(e){var z=e.target.closest('[data-z]');if(z){zoom(parseFloat(z.dataset.z));return;}var b=e.target.closest('[data-cam],[data-area]');if(!b)return;if(b.dataset.cam)cam=b.dataset.cam;if(b.dataset.area&&b.dataset.area!==area){area=b.dataset.area;zm=1;}vai();});
+R.addEventListener('click',function(e){var z=e.target.closest('[data-z]');if(z){var k=parseFloat(z.dataset.z);if(gt&&proprio(atual()))gt.zoom(k>1?1.7:1/1.7);else zoom(k);return;}var b=e.target.closest('[data-cam],[data-area]');if(!b)return;if(b.dataset.cam)cam=b.dataset.cam;if(b.dataset.area&&b.dataset.area!==area){area=b.dataset.area;zm=1;}vai();});
 // zoom do globo: o quadro atual amplia na hora (animação) e a versão nítida carrega por trás, entrando quando fica pronta
 var vis=f;function zoom(k){var nz=Math.max(0.6,Math.min(8,zm*k));if(Math.abs(nz-zm)<1e-3)return;var z0=zm;zm=nz;var u=url();if(u===ult){zm=z0;marca();return;}ult=u;marca();var reduz=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;vis._s=(vis._s||1)*(nz/z0);if(!reduz)vis.style.transform='scale('+vis._s+')';var nf=document.createElement('iframe');nf.title=f.title;nf.setAttribute('allowfullscreen','');nf.setAttribute('referrerpolicy','strict-origin-when-cross-origin');box.insertBefore(nf,box.firstChild);f=nf;setTimeout(function(){if(f!==nf)return;nf.addEventListener('load',function(){setTimeout(troca,1100);});nf.src=u;},60);if(zb)zb.classList.add('ld');var feito=false;function troca(){if(feito||f!==nf)return;feito=true;var velhos=Array.prototype.slice.call(box.querySelectorAll('iframe')).filter(function(x){return x!==nf});velhos.forEach(function(x){x.style.opacity='0';});vis=nf;if(zb)zb.classList.remove('ld');setTimeout(function(){velhos.forEach(function(x){x.remove();});},400);}setTimeout(troca,5000);}
-window.addEventListener('tec-lugar',function(e){L=valido(e.detail);vai();});
+window.addEventListener('tec-lugar',function(e){L=valido(e.detail);if(gt)gt.lugar(L);vai();});
 if(esc)esc.addEventListener('click',function(){esc.remove();});
 if(O.hash)window.addEventListener('hashchange',function(){var h=location.hash.slice(1).split('-');if(C.some(function(c){return c[0]===h[0]})){cam=h[0];area=O.areas.indexOf(h[1])>=0?h[1]:O.areas[0];vai();}});
 var tw=0;function mediu(){var w=box.clientWidth;if(w<50)return;if(pend){pend=false;vai();return;}clearTimeout(tw);tw=setTimeout(function(){if(ult.indexOf('nullschool')<0||Math.abs(box.clientWidth-tam)<60)return;var u=url();ult='';f.src='about:blank';setTimeout(function(){ult=u;tam=box.clientWidth;f.src=u;},60);},400);}
@@ -178,7 +193,7 @@ function componente(o) {
       (o.escudo ? '<button type="button" class="mt-esc" aria-label="Tocar para mexer no mapa"><span>' + icone('mao') + 'Toque para mexer no mapa</span></button>' : '') + '</div>' +
     '<div class="mt-foot">' + icone('info', 18) + '<p class="mt-info" role="status"></p></div>' +
     '</div>' +
-    '<p class="mt-fonte">Mapa e dados: <a href="https://www.windy.com" target="_blank" rel="noopener">Windy.com</a> (satélites GOES e Meteosat, radares, modelos ECMWF e GFS). Globo e temperatura do mar: <a href="https://earth.nullschool.net" target="_blank" rel="noopener">earth.nullschool.net</a> (GFS/NCEP, WAVEWATCH III, OSCAR e OSTIA). Camadas de previsão são modelo, não observação.</p>' +
+    '<p class="mt-fonte">Mapa e dados: <a href="https://www.windy.com" target="_blank" rel="noopener">Windy.com</a> (satélites GOES e Meteosat, radares, modelos ECMWF e GFS). Globo 3D: medições dos aeroportos do mundo (METAR, <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA Aviation Weather Center</a>) sobre o mapa do Natural Earth. Mar no globo e temperatura do mar: <a href="https://earth.nullschool.net" target="_blank" rel="noopener">earth.nullschool.net</a> (WAVEWATCH III, OSCAR e OSTIA). Camadas de previsão são modelo, não observação.</p>' +
     '</div>';
 }
 
@@ -186,7 +201,7 @@ function componente(o) {
 const LANDING = {
   HTML: componente({ id: 'mt-mundo', areas: ['globo', 'mundo'], cam: 'vento', escudo: true, abrir: true }),
   CSS: CSS + '\n.mt-sec{padding-top:72px;scroll-margin-top:56px}.mt-sec .sec-head{margin-bottom:28px}@media (max-width:600px){.mt-sec{padding-top:48px}}',
-  SCRIPT: script('mt-mundo', { areas: ['globo', 'mundo'], cam: 'vento', area: 'globo', hash: false, lazy: true })
+  SCRIPT: script('mt-mundo', { areas: ['globo', 'mundo'], cam: 'vento', area: 'globo', hash: false, lazy: true, gt: GT_URL })
 };
 
 const PAG_CSS = 'main.mt{max-width:1280px}@media (max-width:600px){main.mt h1{font-size:30px}main.mt .sub{font-size:15px;margin-bottom:10px}}';
@@ -201,7 +216,7 @@ function pagina(base) {
     title: 'Mapa do tempo ao vivo: satélite, chuva, vento e mar | Tempo e Chuva',
     desc: 'Mapa do tempo do Brasil e do mundo ao vivo: imagem de satélite, radar, chuva, raios, vento, temperatura, massas de ar, ondas, correntes e temperatura do mar, também num globo 3D.',
     canonical: base + '/mapa-do-tempo', corpo: corpo, css: CSS + PAG_CSS,
-    extraJs: script('mt', { areas: ['brasil', 'mundo', 'globo'], cam: 'satelite', area: 'brasil', hash: true, lazy: false })
+    extraJs: script('mt', { areas: ['brasil', 'mundo', 'globo'], cam: 'satelite', area: 'brasil', hash: true, lazy: false, gt: GT_URL })
   }).replace('<main>', '<main class="mt">');
 }
 

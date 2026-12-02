@@ -6,6 +6,7 @@
 //   /c/CODIGO, /b/CODIGO           links curtos para compartilhar
 //   /sitemap.xml, /robots.txt      para o Google
 //   /data/zonas/*.json, /data/avisos/*.json    dados da página do mapa
+//   /data/globo-tempo.json|.bin, /data/mundo-110m.json, /js/globo-tempo.*.js   globo do tempo próprio
 //   /sw.js, /manifest.webmanifest, /icone.svg  notificações e "adicionar à tela inicial"
 //   /api/push/chave | inscrever | cancelar     notificações push (server/push.js)
 // Com --coletor, roda o coletor junto (e envia as notificações depois de cada coleta).
@@ -43,6 +44,8 @@ const ARQUIVOS = [
   [/^\/tempo-e-chuva-leve\.html$/, 'tempo-e-chuva-leve.html', 'mapa'],
   [/^\/data\/zonas\/\d{7}\.json$/, null, 'zonas'],
   [/^\/data\/bairros-idx\.json$/, null, 'zonas'],
+  // contorno dos continentes e fronteiras dos países para o globo do tempo (Natural Earth 1:110m)
+  [/^\/data\/mundo-110m\.json$/, null, 'estatico'],
   [/^\/data\/avisos\/(atual|historico|cemaden-alertas|ana-rios)\.json$/, null, 'avisos'],
   [/^\/sw\.js$/, 'server/web/sw.js', 'sw'],
   [/^\/manifest\.webmanifest$/, 'server/web/manifest.webmanifest', 'estatico'],
@@ -58,6 +61,7 @@ const CACHE = {
   zonas: 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800',
   avisos: 'public, max-age=20, s-maxage=30, stale-while-revalidate=120, stale-if-error=86400',
   pagina: 'public, max-age=30, s-maxage=60, stale-while-revalidate=300, stale-if-error=86400',
+  globo: 'public, max-age=300, s-maxage=300, stale-while-revalidate=900, stale-if-error=86400',
   sw: 'no-cache',
   estatico: 'public, max-age=86400, s-maxage=604800'
 };
@@ -180,6 +184,24 @@ const servidor = http.createServer(async (req, res) => {
     if (url.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
 
+    // script do globo do tempo (server/globo-cliente.js): o nome leva a versão, então pode ficar guardado por 1 ano
+    let mj;
+    if ((mj = /^\/js\/globo-tempo\.([a-f0-9]{10})\.js$/.exec(url))) {
+      const GC = require('./globo-cliente');
+      let it = lembrar('js:gt', GC.VERSAO);
+      if (!it) it = guardar('js:gt', GC.VERSAO, pronto(GC.JS + '\nwindow.GT=GT;\n'));
+      return enviar(req, res, 200, TIPOS['.js'], mj[1] === GC.VERSAO ? 'public, max-age=31536000, immutable' : 'public, max-age=300', it);
+    }
+    // globo do tempo: medições dos aeroportos do mundo (server/globo-tempo.js), renovadas a cada 10 min
+    if (url === '/data/globo-tempo.json' || url === '/data/globo-tempo.bin') {
+      let g;
+      try { g = await require('./globo-tempo').dados(); } catch (e) { res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('sem dados agora'); }
+      const bin = url.endsWith('.bin');
+      let it = lembrar('g:' + url, g.versao);
+      if (!it) it = guardar('g:' + url, g.versao, pronto(bin ? g.bin : g.json));
+      return enviar(req, res, 200, bin ? 'application/octet-stream' : TIPOS['.json'], CACHE.globo, it);
+    }
+
     // arquivos do disco
     const a = ARQUIVOS.find(([r]) => r.test(url));
     if (a) {
@@ -227,6 +249,8 @@ if (require.main === module) {
   console.log('lugares:', G.lista.length, 'municípios,', G.nBairros, 'bairros/zonas em', Date.now() - t0, 'ms');
   // temperatura dos aeroportos já carregada antes da primeira página (no máximo 8 s; se falhar, abre assim mesmo)
   require('./geoip').iniciar();
+  // medições do mundo para o globo do tempo já prontas antes do primeiro pedido (renovadas a cada 10 min sob demanda)
+  require('./globo-tempo').dados().catch(() => {});
   require('./tempo').leituras(8000).catch(() => []).then((l) => {
     console.log('temperatura agora:', l.length, 'aeroportos');
     servidor.listen(PORT, () => console.log('Tempo e Chuva em http://localhost:' + PORT));
