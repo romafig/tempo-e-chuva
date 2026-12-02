@@ -95,7 +95,10 @@ const CSS = `.mtc{min-width:0}
 .mt-abre{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);color:var(--muted);background:var(--card);transition:color .18s,border-color .18s}
 .mt-abre:hover{color:var(--text);border-color:var(--line-2,var(--line2,var(--line)))}
 .mt-map{position:relative;background:#0b1220;height:min(72vh,700px);min-height:420px}
-.mt-map iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mt-map iframe{position:absolute;inset:0;width:100%;height:100%;border:0;transform-origin:50% 50%;transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .35s ease}
+.mt-zoom{position:absolute;right:12px;top:12px;z-index:3;display:flex;flex-direction:column;gap:8px}.mt-zoom[hidden]{display:none}
+.mt-zb{width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(10,10,10,.78);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .15s,opacity .2s}.mt-zb:hover{border-color:rgba(255,255,255,.5)}.mt-zb:active{transform:scale(.92)}.mt-zb:disabled{opacity:.35;cursor:default}
+.mt-zoom.ld .mt-zb{position:relative}.mt-zoom.ld::after{content:"";position:absolute;left:50%;bottom:-18px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:mtgira .8s linear infinite}@keyframes mtgira{to{transform:rotate(360deg)}}
 .mt-esc{position:absolute;inset:0;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding:18px;border:0;margin:0;background:linear-gradient(to top,rgba(0,0,0,.35),transparent 40%);cursor:pointer;font:inherit}
 .mt-esc span{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:rgba(10,10,10,.78);color:#fff;font-size:13.5px;font-weight:600;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 8px 24px -8px rgba(0,0,0,.6)}
 @media (hover:hover) and (pointer:fine){.mt-esc{display:none}}
@@ -109,13 +112,13 @@ const CSS = `.mtc{min-width:0}
 
 // Comportamento de uma instância do mapa (R = elemento raiz, O = opções).
 const MT = `function MT(R,O){var C=${JSON.stringify(CAMADAS.map((c) => [c[0], c[2], c[3], c[1], c[5], c[6], c[7], c[8]]))};
-var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),L=null;
+var f=R.querySelector('iframe'),box=f.parentNode,info=R.querySelector('.mt-info'),nome=R.querySelector('.mt-nome'),esc=R.querySelector('.mt-esc'),abre=R.querySelector('.mt-abre'),cam=O.cam,area=O.area,ok=!O.lazy,lug=R.querySelector('.mt-lugar'),zb=R.querySelector('.mt-zoom'),L=null,zm=1,ZMAX=4000;
 // lugar escolhido na busca ou no mapa da página inicial (src/comp.js avisaLugar): o mapa centraliza e marca o ponto
 function valido(d){return d&&isFinite(d.lat)&&isFinite(d.lon)&&Math.abs(d.lat)<=90&&Math.abs(d.lon)<=180?d:null;}
 try{L=valido(window.tecLugar)||valido(JSON.parse(localStorage.getItem('tec-lugar')||'null'));}catch(e){}
 if(O.hash)try{var h=(location.hash||'').slice(1).split('-');if(h[0]&&C.some(function(c){return c[0]===h[0]}))cam=h[0];if(O.areas.indexOf(h[1])>=0)area=h[1];}catch(e){}
 function ns(c){var w=box.clientWidth||800,h=box.clientHeight||600,rr=Math.round(Math.min(w,h)/2-18);
-var e=area==='brasil'?Math.round(rr*2.6):area==='mundo'?Math.round(rr*1.6):L?Math.round(rr*2.2):rr;
+var e=area==='brasil'?Math.round(rr*2.6):area==='mundo'?Math.round(rr*1.6):L?Math.round(rr*2.2):rr;e=Math.max(Math.round(rr*0.6),Math.min(ZMAX,Math.round(e*zm)));
 return 'https://earth.nullschool.net/#current/'+c[5]+(c[6]?'/overlay='+c[6]:'')+'/orthographic='+(L?L.lon+','+L.lat:area==='brasil'?'-52,-15':area==='mundo'?'-35,0':'-40,-5')+','+e+(L?'/loc='+L.lon+','+L.lat:'');}
 function url(){var c=C.filter(function(x){return x[0]===cam})[0],m=area==='mundo',p=window.innerWidth<600;if(area==='globo'||c[1]===null)return ns(c);
 var q={type:'map',location:'coordinates',metricRain:'mm',metricTemp:'°C',metricWind:'km/h',zoom:L?(m?(p?2:4):(p?5:6)):m?(p?1:3):(p?3:4),overlay:c[1],level:c[2]||'surface',lat:L?L.lat:m?5:-15,lon:L?L.lon:m?-35:-52,marker:L?'true':'',message:'true',calendar:'now',pressure:c[0]==='massas'||c[0]==='pressao'?'true':'false'};
@@ -125,7 +128,8 @@ function marca(){R.querySelectorAll('[data-cam]').forEach(function(b){b.setAttri
 R.querySelectorAll('[data-area]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-area')===area)});
 var c=C.filter(function(x){return x[0]===cam})[0],b=R.querySelector('[data-cam="'+cam+'"]');
 if(nome&&b)nome.innerHTML=b.innerHTML;
-info.textContent=(area==='globo'&&c[7]?c[7]:c[4])+(area==='globo'||c[1]===null?' Gire o globo arrastando; clique em "earth" para mais opções.':'');
+var nsv=area==='globo'||c[1]===null;if(zb){zb.hidden=!nsv;var bs=zb.querySelectorAll('[data-z]');bs[0].disabled=zm>=7.9;bs[1].disabled=zm<=0.61;}
+info.textContent=(area==='globo'&&c[7]?c[7]:c[4])+(area==='globo'||c[1]===null?' Gire o globo arrastando; use + e − para aproximar ou afastar.':'');
 if(lug){lug.hidden=!L;if(L){lug.querySelector('b').textContent=L.nome||'Seu lugar';lug.title='Lugar marcado no mapa: '+(L.nome||'escolhido na busca');}}
 if(abre)abre.href='/mapa-do-tempo#'+cam+(area!=='brasil'?'-'+area:'');}
 var ult='',tam=0,pend=false;
@@ -137,7 +141,9 @@ var ns2=ult.indexOf('nullschool')>=0&&u.indexOf('nullschool')>=0;ult=u;tam=box.c
 if(ns2){f.src='about:blank';setTimeout(function(){if(ult===u)f.src=u;},60);}else f.src=u;
 if(O.hash)try{history.replaceState(null,'','#'+cam+(area!==O.areas[0]?'-'+area:''))}catch(e){}}
 function rola(){var b=R.querySelector('[data-cam][aria-pressed=true]'),bar=R.querySelector('.mt-bar');if(b&&bar&&window.innerWidth<600)bar.scrollLeft=b.offsetLeft-bar.clientWidth/2+b.clientWidth/2;}
-R.addEventListener('click',function(e){var b=e.target.closest('[data-cam],[data-area]');if(!b)return;if(b.dataset.cam)cam=b.dataset.cam;if(b.dataset.area)area=b.dataset.area;vai();});
+R.addEventListener('click',function(e){var z=e.target.closest('[data-z]');if(z){zoom(parseFloat(z.dataset.z));return;}var b=e.target.closest('[data-cam],[data-area]');if(!b)return;if(b.dataset.cam)cam=b.dataset.cam;if(b.dataset.area&&b.dataset.area!==area){area=b.dataset.area;zm=1;}vai();});
+// zoom do globo: o quadro atual amplia na hora (animação) e a versão nítida carrega por trás, entrando quando fica pronta
+var vis=f;function zoom(k){var nz=Math.max(0.6,Math.min(8,zm*k));if(Math.abs(nz-zm)<1e-3)return;var z0=zm;zm=nz;var u=url();if(u===ult){zm=z0;marca();return;}ult=u;marca();var reduz=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;vis._s=(vis._s||1)*(nz/z0);if(!reduz)vis.style.transform='scale('+vis._s+')';var nf=document.createElement('iframe');nf.title=f.title;nf.setAttribute('allowfullscreen','');nf.setAttribute('referrerpolicy','strict-origin-when-cross-origin');box.insertBefore(nf,box.firstChild);f=nf;setTimeout(function(){if(f!==nf)return;nf.addEventListener('load',function(){setTimeout(troca,1100);});nf.src=u;},60);if(zb)zb.classList.add('ld');var feito=false;function troca(){if(feito||f!==nf)return;feito=true;var velhos=Array.prototype.slice.call(box.querySelectorAll('iframe')).filter(function(x){return x!==nf});velhos.forEach(function(x){x.style.opacity='0';});vis=nf;if(zb)zb.classList.remove('ld');setTimeout(function(){velhos.forEach(function(x){x.remove();});},400);}setTimeout(troca,5000);}
 window.addEventListener('tec-lugar',function(e){L=valido(e.detail);vai();});
 if(esc)esc.addEventListener('click',function(){esc.remove();});
 if(O.hash)window.addEventListener('hashchange',function(){var h=location.hash.slice(1).split('-');if(C.some(function(c){return c[0]===h[0]})){cam=h[0];area=O.areas.indexOf(h[1])>=0?h[1]:O.areas[0];vai();}});
@@ -168,6 +174,7 @@ function componente(o) {
       o.areas.map((a, i) => '<button type="button" class="mt-b" data-area="' + a + '" aria-pressed="' + (i === 0) + '">' + icone(a) + AREAS[a] + '</button>').join('') + '</div>' +
       (o.abrir ? '<a class="mt-abre" href="/mapa-do-tempo" title="Abrir o mapa do tempo em tela cheia" aria-label="Abrir o mapa do tempo em tela cheia">' + icone('expandir') + '</a>' : '') + '</div></div>' +
     '<div class="mt-map"><iframe title="Mapa do tempo animado" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>' +
+      '<div class="mt-zoom" hidden><button type="button" class="mt-zb" data-z="1.7" aria-label="Aproximar o globo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="mt-zb" data-z="0.5882" aria-label="Afastar o globo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>' +
       (o.escudo ? '<button type="button" class="mt-esc" aria-label="Tocar para mexer no mapa"><span>' + icone('mao') + 'Toque para mexer no mapa</span></button>' : '') + '</div>' +
     '<div class="mt-foot">' + icone('info', 18) + '<p class="mt-info" role="status"></p></div>' +
     '</div>' +
