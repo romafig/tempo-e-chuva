@@ -107,15 +107,15 @@ function pagina(o) {
   const ld = o.jsonld ? '<script type="application/ld+json">' + JSON.stringify(o.jsonld).replace(/</g, '\\u003c') + '</script>' : '';
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + esc(o.title) + '</title><meta name="description" content="' + esc(o.desc) + '">' + (o.noindex ? '<meta name="robots" content="noindex,nofollow">' : '') + '' +
-    '<link rel="canonical" href="' + esc(o.canonical) + '"><meta name="theme-color" content="#000000"><link rel="icon" type="image/svg+xml" href="/icone.svg"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">' + require('./pwa').HEAD + '' +
+    '<link rel="canonical" href="' + esc(o.canonical) + '"><meta name="theme-color" content="#000000"><link rel="icon" type="image/svg+xml" href="/icone.svg"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">' + require('./pwa').HEAD + (o.noindex ? '' : require('./adsense').HEAD()) +
     (o.noindex ? '' : '<meta name="robots" content="max-image-preview:large,max-snippet:-1">') +
     '<meta property="og:type" content="website"><meta property="og:site_name" content="Tempo e Chuva"><meta property="og:title" content="' + esc(o.title.replace(/ \| Tempo e Chuva$/, '')) + '"><meta property="og:description" content="' + esc(o.desc) + '"><meta property="og:url" content="' + esc(o.canonical) + '"><meta property="og:locale" content="pt_BR">' +
     '<meta property="og:image" content="' + esc(origem(o.canonical) + '/og.png') + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Tempo e Chuva: temperatura, previsão e avisos de chuva"><meta name="twitter:card" content="summary_large_image">' +
-    '<script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("rc-tema")==="light"?"light":"dark")}catch(e){}</script><style>' + CSS + require('./pwa').CSS + (o.css || '') + (o.push ? require('./anuncios').CSS : '') + '</style>' + ld + '</head><body>' +
+    '<script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("rc-tema")==="light"?"light":"dark")}catch(e){}</script><style>' + CSS + require('./pwa').CSS + (o.css || '') + (o.push ? require('./anuncios').CSS + require('./adsense').CSS : '') + '</style>' + ld + '</head><body>' +
     '<header><div><a class="logo" href="/"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5S5.4 9.9 5.4 14.6a6.6 6.6 0 0 0 13.2 0C18.6 9.9 12 2.5 12 2.5z" stroke="currentColor" stroke-width="2"></path><path d="M12 14.6v-3.4" stroke="currentColor" stroke-width="2"></path><path d="M12 14.6l2.9 1.7" stroke="#0EA5E9" stroke-width="2"></path><circle cx="12" cy="14.6" r="1.15" fill="currentColor"></circle></svg><span>Tempo <i style="font-style:normal;font-weight:500;opacity:.6">e</i> Chuva</span></a><button class="tema" type="button" id="tema" aria-label="Alternar entre modo claro e modo preto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button><a class="btn" href="/">Ver o mapa</a></div></header>' +
     '<main>' + o.corpo + (o.push ? '<div id="ad-crm-pagina"></div>' : '') + '</main>' +
-    '<footer><div>Avisos oficiais do Instituto Nacional de Meteorologia (INMET), organizados pelo Tempo e Chuva. Não é canal oficial do governo nem da Defesa Civil. Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros). Divisas com base em dados do IBGE. <a href="/anuncie">Anuncie aqui</a> · <a href="/privacidade">Privacidade</a></div></footer>' +
-    '<script>(function(){var b=document.getElementById("tema");if(b)b.addEventListener("click",function(){var n=document.documentElement.getAttribute("data-theme")==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",n);try{localStorage.setItem("rc-tema",n)}catch(e){}})})();</script>' + (o.push ? '<script>' + SCRIPT_PUSH + '</script><script>' + require('./anuncios').SCRIPT + '</script>' : '') + (o.semContagem ? '' : '<script>' + require('./pwa').SCRIPT + '</script><script>' + require('./visitas').SCRIPT + '</script>') + (o.extraJs ? '<script>' + o.extraJs + '</script>' : '') + '</body></html>';
+    '<footer><div>Avisos oficiais do Instituto Nacional de Meteorologia (INMET), organizados pelo Tempo e Chuva. Não é canal oficial do governo nem da Defesa Civil. Em emergência, ligue 199 (Defesa Civil) ou 193 (Bombeiros). Divisas com base em dados do IBGE. <a href="/sobre">Sobre</a> · <a href="/contato">Contato</a> · <a href="/anuncie">Anuncie aqui</a> · <a href="/privacidade">Privacidade</a></div></footer>' +
+    '<script>(function(){var b=document.getElementById("tema");if(b)b.addEventListener("click",function(){var n=document.documentElement.getAttribute("data-theme")==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",n);try{localStorage.setItem("rc-tema",n)}catch(e){}})})();</script>' + (o.push ? '<script>' + SCRIPT_PUSH + '</script><script>' + require('./adsense').SCRIPT() + require('./anuncios').SCRIPT + '</script>' : '') + (o.semContagem ? '' : '<script>' + require('./pwa').SCRIPT + '</script><script>' + require('./visitas').SCRIPT + '</script>') + (o.extraJs ? '<script>' + o.extraJs + '</script>' : '') + '</body></html>';
 }
 
 function migalhas(base, itens) {
@@ -458,11 +458,41 @@ function llms(base) {
     '## Capitais\n\n' + Object.keys(CAPITAL).map((s) => G.byId[CAPITAL[s]]).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((m) => '- [Tempo em ' + m.nome + ' (' + m.sigla + ')](' + base + m.url + ')').join('\n') + '\n';
 }
 
+// ---------- páginas institucionais (o AdSense e o Google olham estas páginas) ----------
+function paginaSobre(base) {
+  const corpo = '<h1>Sobre o Tempo e Chuva</h1><p class="sub">Previsão do tempo, temperatura e avisos de chuva para todas as cidades e bairros do Brasil, num site só.</p>' +
+    '<div class="card"><h2 style="margin-top:4px">O que é</h2><p>O Tempo e Chuva junta, num mapa e em páginas por estado, cidade e bairro, os avisos meteorológicos publicados pelo governo e as medições de chuva, rios e temperatura. Os dados são buscados de minuto em minuto e cada página mostra de onde veio cada informação e quando foi atualizada.</p></div>' +
+    '<div class="card"><h2 style="margin-top:4px">Site independente</h2><p>O Tempo e Chuva <b>não é um canal oficial</b> do governo, do INMET, do CEMADEN nem da Defesa Civil, e não tem ligação com esses órgãos. Os avisos aparecem aqui como foram publicados pelas fontes oficiais. Em emergência, ligue <b>199</b> (Defesa Civil) ou <b>193</b> (Bombeiros), e cadastre seu CEP no SMS <b>40199</b> para receber os alertas oficiais no celular.</p></div>' +
+    '<div class="card"><h2 style="margin-top:4px">De onde vêm os dados</h2><ul>' +
+    '<li><b>INMET</b> (Instituto Nacional de Meteorologia): avisos de chuva, temporal, vento, granizo, calor, frio e baixa umidade, e previsão por município.</li>' +
+    '<li><b>CEMADEN</b> (Centro Nacional de Monitoramento e Alertas de Desastres Naturais): alertas de risco e pluviômetros automáticos.</li>' +
+    '<li><b>ANA</b> (Agência Nacional de Águas e Saneamento Básico): nível dos rios.</li>' +
+    '<li><b>Estações de aeroportos</b> (boletins METAR): temperatura de agora.</li>' +
+    '<li><b>IBGE</b>: divisas dos municípios e dos bairros (Censo 2022).</li></ul></div>' +
+    '<div class="card"><h2 style="margin-top:4px">Como o site se mantém</h2><p>O acesso é gratuito, sem cadastro. O site é mantido com publicidade: anúncios de empresas parceiras e do Google AdSense, sempre marcados como "Publicidade". Os anúncios não mudam os avisos nem a ordem das informações.</p></div>' +
+    '<p class="muted"><a href="/contato">Contato</a> · <a href="/privacidade">Privacidade</a> · <a href="/anuncie">Anuncie aqui</a></p>';
+  return pagina({ title: 'Sobre · Tempo e Chuva', desc: 'O que é o Tempo e Chuva, de onde vêm os dados (INMET, CEMADEN, ANA, IBGE) e como o site se mantém. Site independente, não oficial.', canonical: base + '/sobre', corpo: corpo, jsonld: { '@context': 'https://schema.org', '@type': 'AboutPage', name: 'Sobre o Tempo e Chuva', url: base + '/sobre', inLanguage: 'pt-BR' } });
+}
+function paginaContato(base) {
+  const email = String(process.env.SITE_CONTATO || '').trim();
+  const zap = String(process.env.SITE_WHATSAPP || '').replace(/D/g, '');
+  const zapUrl = zap ? 'https://wa.me/' + (zap.length <= 11 ? '55' + zap : zap) + '?text=' + encodeURIComponent('Olá! Vim pelo site Tempo e Chuva.') : '';
+  const canais = (email ? '<p><b>E-mail:</b> <a href="mailto:' + esc(email) + '">' + esc(email) + '</a></p>' : '') +
+    (zapUrl ? '<p><b>WhatsApp:</b> <a href="' + esc(zapUrl) + '" target="_blank" rel="noopener">enviar mensagem</a></p>' : '');
+  const corpo = '<h1>Contato</h1><p class="sub">Fale com o Tempo e Chuva.</p>' +
+    '<div class="card"><h2 style="margin-top:4px">Dúvidas, correções e sugestões</h2>' + (canais || '<p>Para anunciar ou falar com a equipe, use o formulário da página <a href="/anuncie">Anuncie aqui</a>.</p>') +
+    '<p>Achou um aviso errado ou uma cidade ou bairro faltando? Conte qual é o lugar e o que viu, e corrigimos.</p></div>' +
+    '<div class="card"><h2 style="margin-top:4px">Anunciantes</h2><p>Para anunciar para quem mora numa cidade ou região, veja a página <a href="/anuncie">Anuncie aqui</a>.</p></div>' +
+    '<div class="card"><h2 style="margin-top:4px">Emergência</h2><p>Este site não atende emergências. Ligue <b>199</b> (Defesa Civil) ou <b>193</b> (Bombeiros).</p></div>' +
+    '<p class="muted">Seus dados: veja a <a href="/privacidade">política de privacidade</a>.</p>';
+  return pagina({ title: 'Contato · Tempo e Chuva', desc: 'Como falar com o Tempo e Chuva: dúvidas, correções, sugestões e anúncios.', canonical: base + '/contato', corpo: corpo, jsonld: { '@context': 'https://schema.org', '@type': 'ContactPage', name: 'Contato do Tempo e Chuva', url: base + '/contato', inLanguage: 'pt-BR' } });
+}
+
 function sitemap(base, av) {
   const G = L.lugares();
   const lm = av.coletadoEm ? '<lastmod>' + av.coletadoEm.slice(0, 19) + '+00:00</lastmod>' : '';
   const u = (p, pr) => '<url><loc>' + esc(base + p) + '</loc>' + lm + '<changefreq>hourly</changefreq><priority>' + pr + '</priority></url>';
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', u('/', '1.0'), u('/mapa-do-tempo', '0.8'), u('/chuva', '0.8')];
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', u('/', '1.0'), u('/mapa-do-tempo', '0.8'), u('/chuva', '0.8'), u('/sobre', '0.3'), u('/contato', '0.3')];
   Object.keys(G.byUf).forEach((s) => out.push(u('/chuva/' + s, '0.8')));
   G.lista.forEach((m) => { out.push(u(m.url, '0.7')); (m.B || []).forEach((b) => out.push(u(b.url, '0.5'))); });
   out.push('</urlset>');
@@ -475,6 +505,9 @@ async function responder(caminho, base) {
   const G = L.lugares();
   let mm;
   if (caminho === '/robots.txt') return { status: 200, tipo: 'text/plain; charset=utf-8', corpo: 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /proposta/\n\n# buscadores de IA também são bem-vindos (respostas com fonte e link)\nUser-agent: GPTBot\nUser-agent: OAI-SearchBot\nUser-agent: ChatGPT-User\nUser-agent: ClaudeBot\nUser-agent: Claude-SearchBot\nUser-agent: PerplexityBot\nUser-agent: Google-Extended\nUser-agent: Applebot-Extended\nAllow: /\nDisallow: /api/\nDisallow: /proposta/\n\nSitemap: ' + base + '/sitemap.xml\n' };
+  if (caminho === '/ads.txt') { const t = require('./adsense').adsTxt(); return t ? { status: 200, tipo: 'text/plain; charset=utf-8', corpo: t } : null; }
+  if (caminho === '/sobre' || caminho === '/sobre/') return { status: 200, tipo: 'text/html; charset=utf-8', corpo: paginaSobre(base) };
+  if (caminho === '/contato' || caminho === '/contato/') return { status: 200, tipo: 'text/html; charset=utf-8', corpo: paginaContato(base) };
   if (caminho === '/llms.txt') return { status: 200, tipo: 'text/plain; charset=utf-8', corpo: llms(base) };
   if ((mm = /^\/(?:tempo|previsao-do-tempo|previsao|temperatura|clima|quantos-graus)(?:\/(.*))?$/.exec(caminho))) return atalho(mm[1] || '', base);
   if (caminho === '/mapa-do-tempo' || caminho === '/mapa-do-tempo/') return { status: 200, tipo: 'text/html; charset=utf-8', corpo: require('./mapa-tempo').pagina(base) };

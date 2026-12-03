@@ -248,7 +248,7 @@ const servidor = http.createServer(async (req, res) => {
       // o mapa leva o endereço público nas metatags (__BASE__): canonical, og:url e og:image precisam de link completo
       const fb = a[2] === 'mapa' ? baseDe(req) : '';
       let it = lembrar('f:' + fb + rel, versao);
-      if (!it) it = guardar('f:' + fb + rel, versao, pronto(a[2] === 'mapa' ? fs.readFileSync(file, 'utf8').split('__BASE__').join(fb) : fs.readFileSync(file)));
+      if (!it) it = guardar('f:' + fb + rel, versao, pronto(a[2] === 'mapa' ? fs.readFileSync(file, 'utf8').split('__BASE__').join(fb).replace('<!--ADSENSE-->', require('./adsense').HEAD()) : fs.readFileSync(file)));
       return enviar(req, res, 200, TIPOS[path.extname(file)] || 'application/octet-stream', CACHE[a[2]], it, a[2] === 'sw' ? { 'service-worker-allowed': '/' } : null);
     }
 

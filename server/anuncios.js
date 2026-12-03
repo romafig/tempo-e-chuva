@@ -57,7 +57,7 @@ function publico(l, hoje, logoUrl) {
 
 // script do site: lê /data/anuncios.json e coloca cada anúncio no seu espaço (fora das partes que se redesenham)
 const SCRIPT = "(function(){if(!/^https?:$/.test(location.protocol))return;function go(){" +
-  "fetch('/data/anuncios.json').then(function(r){return r.ok?r.json():[]}).then(function(l){if(!l||!l.length)return;var by={};l.forEach(function(a){(by[a.slot]=by[a.slot]||[]).push(a)});" +
+  "fetch('/data/anuncios.json').then(function(r){return r.ok?r.json():[]}).then(function(l){if(!l||!l.length){if(window.tcAdsense)tcAdsense(false);return}var by={};l.forEach(function(a){(by[a.slot]=by[a.slot]||[]).push(a)});" +
   "function pick(s){var a=by[s];return a&&a.length?a[Math.floor(Math.random()*a.length)]:null}" +
   "function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}" +
   "function card(a){var x=el('a','ad-crm');x.href=a.url;x.target='_blank';x.rel='sponsored noopener';x.setAttribute('aria-label',a.empresa+', publicidade, abre em nova aba');" +
@@ -68,7 +68,7 @@ const SCRIPT = "(function(){if(!/^https?:$/.test(location.protocol))return;funct
   "function depois(ref,cls,a){if(!ref||!a)return;var w=el('div',cls);w.appendChild(card(a));ref.parentNode.insertBefore(w,ref.nextSibling)}" +
   "function fora(sel){var e=document.querySelector(sel);return e?(e.closest('[data-region]')||e.closest('.ad-slot')||e):null}" +
   "var c=pick('cartao');depois(fora('.ad-sf-desk'),'ad-crm-slot ad-sf-desk',c);depois(fora('.ad-sf-mobile'),'ad-crm-slot ad-sf-mobile',c);" +
-  "depois(document.getElementById('ad-crm-pagina'),'ad-crm-slot',c);" +
-  "depois(fora('.ad-speed'),'ad-crm-slot',pick('coluna'));depois(document.querySelector('.ad-band'),'wrap ad-crm-faixa',pick('faixa'))}).catch(function(){})}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(go,0)});else go()})();";
+  "depois(document.getElementById('ad-crm-pagina'),'ad-crm-slot',c);if(window.tcAdsense)tcAdsense(!!c);" +
+  "depois(fora('.ad-speed'),'ad-crm-slot',pick('coluna'));depois(document.querySelector('.ad-band'),'wrap ad-crm-faixa',pick('faixa'))}).catch(function(){if(window.tcAdsense)tcAdsense(false)})}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(go,0)});else go()})();";
 
 module.exports = { CSS, SCRIPT, cartaoHTML, publico, hexOk, urlOk, hostDe, corTexto };
