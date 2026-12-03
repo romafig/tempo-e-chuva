@@ -53,6 +53,17 @@ const paginas = require('./paginas');
   const pc = PG.curto({ razaoSocial: 'X LTDA', nomeFantasia: null, days: 30, total: 5, nextClose: '2026-12-01T00:00:00Z', cnaes: [{ codigo: '1', descricao: 'd', principal: true }], alerts: [{ objeto: 'a', uf: 'MG' }, { objeto: 'b', uf: 'SP' }] });
   assert.ok(pc.nome === 'X LTDA' && pc.total === 5 && pc.aviso.objeto === 'a' && !('alerts' in pc));
   assert.strictEqual((await PG.radar('11222333000182', '1.2.3.4', 'abc')).status, 400);
+  // radar de licitações (PNCP): ramos pelo objeto da compra, só o que ainda está aberto, 3 que fecham primeiro
+  const LI = require('./licitacoes');
+  const li = LI.enxuga({ objetoCompra: 'Aquisição de MEDICAMENTOS e material médico-hospitalar', dataEncerramentoProposta: '2099-01-02T10:00:00', valorTotalEstimado: 1500, unidadeOrgao: { municipioNome: 'Betim' } });
+  assert.ok(li && li.r.indexOf('saude') >= 0 && li.r.indexOf('obras') < 0 && li.m === 'Betim');
+  assert.ok(LI.enxuga({ objetoCompra: 'Pavimentação asfáltica', dataEncerramentoProposta: '2099-01-01T00:00:00' }).r.indexOf('obras') >= 0);
+  assert.ok(LI.enxuga({ objetoCompra: 'Serviço epidemiológico', dataEncerramentoProposta: '2099-01-01T00:00:00' }).r.indexOf('uniformes') < 0, 'epi só como palavra inteira');
+  assert.strictEqual(LI.enxuga({ objetoCompra: 'x' }), null);
+  LI._usar({ MG: { at: Date.now(), itens: [li, Object.assign({}, li, { f: Date.now() - 1000 }), Object.assign({}, li, { o: 'Obra', r: ['obras'], f: Date.parse('2099-01-01T00:00:00Z') })] } });
+  const lr = LI.resumo('mg');
+  assert.ok(lr.pronto && lr.total === 2 && lr.ramos.saude.n === 1 && lr.ramos.obras.n === 1 && lr.top[0].o === 'Obra', 'encerradas ficam de fora; ordem pelo prazo');
+  assert.ok(LI.resumo('SP').pronto === false && LI.resumo('XX') === null);
   // localização por IP com a base DB-IP local (montada aqui de um CSV mínimo, sem baixar nada)
   process.env.GEOIP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-geo-'));
   delete require.cache[require.resolve('./geoip')];
@@ -226,6 +237,9 @@ const paginas = require('./paginas');
   h = await fetch(url('/js/globo-tempo.' + require('./globo-cliente').VERSAO + '.js')); assert.ok(h.status === 200 && /immutable/.test(h.headers.get('cache-control')) && (await h.text()).includes('window.GT=GT'));
   h = await fetch(url('/data/mundo-110m.json')); assert.strictEqual(h.status, 200);
   h = await fetch(url('/data/mundo-50m/8-7.json')); assert.strictEqual(h.status, 200); assert.ok((await h.json()).c.length > 0, 'costa do Sudeste em 1:50m');
+  h = await fetch(url('/api/preggos/licitacoes/MG')); assert.ok(h.status === 200 && (await h.json()).ramos.saude.n === 1);
+  h = await fetch(url('/api/preggos/licitacoes')); assert.strictEqual((await h.json()).uf, 'MG', 'sem estado e sem IP do Brasil: Minas');
+  h = await fetch(url('/api/preggos/licitacoes/XX')); assert.strictEqual(h.status, 404);
   h = await fetch(url('/data/../server/push.js')); assert.strictEqual(h.status, 404);
   h = await fetch(url('/data/push/vapid.json')); assert.strictEqual(h.status, 404, 'chave privada nunca é servida');
   servidor.close();

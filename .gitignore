@@ -27,3 +27,6 @@ instagram/posts/
 
 # Temporário do src/test-logica.js
 src/.comp_mod.js
+
+# Licitações abertas do PNCP (lidas pelo servidor a cada 3 h)
+data/licitacoes/

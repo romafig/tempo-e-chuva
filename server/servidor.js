@@ -150,6 +150,17 @@ async function api(req, res, url) {
     if (r.status === 200 && r.corpo) V.registrarServidor(req, { ev: 'cnpj', cnpj: mp[1], emp: String(r.corpo.nome || '').slice(0, 120), cnae: r.corpo.cnae ? String(r.corpo.cnae.descricao || '').slice(0, 160) : '', tot: r.corpo.total | 0 });
     return json(res, r.status, r.corpo);
   }
+  // radar de licitações do anúncio do Preggos: resumo do estado pedido (ou do estado do visitante, pelo IP)
+  if ((mp = /^\/api\/preggos\/licitacoes(?:\/([A-Za-z]{2}))?$/.exec(url)) && req.method === 'GET') {
+    const L = require('./licitacoes');
+    let uf = (mp[1] || '').toUpperCase();
+    if (!uf) { const g = require('./geoip').geo(V.ipDe(req)); const e = g && g.p === 'BR' ? String(g.e || '') : ''; uf = L.NOMES[e.toUpperCase()] ? e.toUpperCase() : (Object.keys(L.NOMES).find((k) => L.sem(L.NOMES[k]) === L.sem(e)) || 'MG'); }
+    const d = L.resumo(uf);
+    if (!d) return json(res, 404, { erro: 'estado' });
+    const b = Buffer.from(JSON.stringify(d));
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': mp[1] && d.pronto ? 'public, max-age=300, s-maxage=300' : 'private, no-store', 'content-length': b.length });
+    return res.end(b);
+  }
   if (req.method !== 'POST') return json(res, 405, { erro: 'método' });
   // só aceita pedidos vindos do próprio site
   const origem = req.headers.origin;
@@ -274,6 +285,8 @@ if (require.main === module) {
   require('./geoip').iniciar();
   // medições do mundo para o globo do tempo já prontas antes do primeiro pedido (renovadas a cada 10 min sob demanda)
   require('./globo-tempo').dados().catch(() => {});
+  // licitações abertas do PNCP para o anúncio interativo do Preggos (lidas em segundo plano, renovadas a cada 3 h)
+  if (!process.env.SEM_LICITACOES) require('./licitacoes').iniciar();
   require('./tempo').leituras(8000).catch(() => []).then((l) => {
     console.log('temperatura agora:', l.length, 'aeroportos');
     servidor.listen(PORT, () => console.log('Tempo e Chuva em http://localhost:' + PORT));

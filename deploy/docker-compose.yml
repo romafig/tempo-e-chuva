@@ -24,6 +24,7 @@ services:
       - /opt/tempo-e-chuva/dados/central:/app/data/central
       - /opt/tempo-e-chuva/dados/visitas:/app/data/visitas
       - /opt/tempo-e-chuva/dados/geoip:/app/data/geoip
+      - /opt/tempo-e-chuva/dados/licitacoes:/app/data/licitacoes
     ports:
       - "127.0.0.1:3020:8080"
     restart: unless-stopped

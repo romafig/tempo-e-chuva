@@ -10,7 +10,7 @@ SSH="ssh -i $CHAVE -o BatchMode=yes"
 DESTINO=/opt/tempo-e-chuva
 
 echo "Publicando $(git log -1 --format='%h %s')"
-$SSH "$SERVIDOR" "mkdir -p $DESTINO/novo $DESTINO/dados/{avisos,push,central,visitas,geoip}"
+$SSH "$SERVIDOR" "mkdir -p $DESTINO/novo $DESTINO/dados/{avisos,push,central,visitas,geoip,licitacoes}"
 git -c core.autocrlf=false archive --format=tar HEAD | $SSH "$SERVIDOR" "rm -rf $DESTINO/novo && mkdir -p $DESTINO/novo && tar -x -C $DESTINO/novo"
 
 $SSH "$SERVIDOR" bash -s <<EOF
