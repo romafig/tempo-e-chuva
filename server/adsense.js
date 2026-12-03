@@ -6,7 +6,8 @@
 //     ligados e ajustados no painel do AdSense);
 //   - /ads.txt passa a responder com a linha do Google (sem ela a conta rende menos);
 //   - se ADSENSE_SLOT também existir (número do bloco criado no painel), as páginas de estado, cidade e bairro
-//     mostram esse bloco no espaço "cartao" quando nenhum anunciante da central estiver no ar ali.
+//     mostram esse bloco no espaço "cartao" quando nenhum anunciante da central estiver no ar ali;
+//   - se ADSENSE_MULTIPLEX existir, as páginas de cidade e bairro terminam com um bloco Multiplex.
 // Os anúncios vendidos direto (central, Preggos, Speedlabor) continuam com prioridade.
 
 const cliente = () => {
@@ -37,6 +38,14 @@ function SCRIPT() {
     "var i=document.createElement('ins');i.className='adsbygoogle';i.style.display='block';i.setAttribute('data-ad-client','" + c + "');i.setAttribute('data-ad-slot','" + s + "');i.setAttribute('data-ad-format','auto');i.setAttribute('data-full-width-responsive','true');" +
     "w.appendChild(i);ref.parentNode.insertBefore(w,ref.nextSibling);try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}};";
 }
-const CSS = '.ad-gg{min-height:120px}.ad-gg-l{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin-bottom:6px}';
+// bloco Multiplex (grade "conteúdo recomendado", formato autorelaxed): no fim das páginas de cidade e bairro.
+// Liga com ADSENSE_MULTIPLEX (número do bloco). Não disputa espaço com os patrocinadores: fica depois de tudo.
+const multiplex = () => (/^\d{6,12}$/.test(String(process.env.ADSENSE_MULTIPLEX || '').trim()) ? String(process.env.ADSENSE_MULTIPLEX).trim() : '');
+function MULTIPLEX() {
+  const c = cliente(), s = multiplex();
+  if (!c || !s) return '';
+  return '<section class="ad-mx" aria-label="Publicidade"><span class="ad-gg-l">Publicidade</span><ins class="adsbygoogle" style="display:block" data-ad-format="autorelaxed" data-ad-client="' + c + '" data-ad-slot="' + s + '"></ins><script>(window.adsbygoogle=window.adsbygoogle||[]).push({})</script></section>';
+}
+const CSS = '.ad-mx{margin:28px 0 8px}.ad-gg{min-height:120px}.ad-gg-l{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin-bottom:6px}';
 
-module.exports = { HEAD, adsTxt, SCRIPT, CSS, cliente, bloco };
+module.exports = { HEAD, adsTxt, SCRIPT, MULTIPLEX, CSS, cliente, bloco, multiplex };
