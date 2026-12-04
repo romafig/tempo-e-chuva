@@ -54,6 +54,8 @@ const HTML_SPEED = '<div class="spx" id="spx">' +
 
 const CSS = [
   // ---- Preggos: radar de licitações ----
+  // o cartão inteiro é um link para o Preggos: o seletor de estado não abre a lista, o clique vai para o site
+  '.pgr{cursor:pointer}.pgr-uf select,.pgr-chip{cursor:pointer}.pgr-uf select{pointer-events:none}',
   '.pgr{max-width:980px;margin:0 auto;padding:20px 22px;border:1px solid #232329;border-radius:22px;background:radial-gradient(60% 120% at 100% 0%,rgba(43,99,255,.32),transparent 60%),radial-gradient(50% 90% at 0% 100%,rgba(43,99,255,.12),transparent 60%),#070708;color:#F2F3F5;overflow:hidden}',
   '.pgr-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
   '.pgr-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:#F2F3F5;text-decoration:none}',
@@ -182,6 +184,16 @@ function scriptInterativos() {
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) { if (n !== pedido || !d) return; dados = d; if (sel.value !== d.uf) sel.value = d.uf; desenha(); }, function () { /* sem conexão: fica como está */ });
     }
+    // qualquer clique no cartão abre o Preggos (pelo botão principal, para contar como clique no anúncio)
+    var cta = document.getElementById('pgr-cta'), ultIr = 0;
+    pg.addEventListener('click', function (ev) {
+      var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if (a && pg.contains(a)) return; // logo e botão já são links do Preggos
+      ev.preventDefault(); ev.stopPropagation();
+      var agora = Date.now(); if (agora - ultIr < 800) return; ultIr = agora;
+      try { var u = new URL(cta.href); u.searchParams.set('utm_content', (sel.value || '') + (ramo ? '-' + ramo : '')); cta.href = u.toString(); } catch (e) { /* fica o link original */ }
+      cta.click();
+    }, true);
     for (var i = 0; i < chips.length; i++) chips[i].addEventListener('click', function () {
       ramo = this.getAttribute('data-r');
       for (var j = 0; j < chips.length; j++) chips[j].setAttribute('aria-pressed', chips[j] === this ? 'true' : 'false');
