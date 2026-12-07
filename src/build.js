@@ -813,7 +813,6 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 .ad-native-name{display:block;margin-top:6px;font-family:var(--display);font-stretch:108%;font-weight:800;font-size:22px}
 .ad-native-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .ad-slot{min-width:0}
-.ad-pg-dir{margin-top:16px}
 .ad-pgf{display:flex;flex-direction:column;width:100%;max-width:300px;border:1px solid #232329;border-radius:18px;background:radial-gradient(120% 70% at 100% 100%,rgba(43,99,255,.3),transparent 60%),#070708;color:#F2F3F5;text-decoration:none;overflow:hidden;transition:transform .3s var(--ease),border-color .3s}
 .ad-pgf:hover{transform:translateY(-3px);border-color:#2B63FF}
 .ad-pgf .ad-label{margin:0;padding:12px 16px 10px;color:#9A9CA6}

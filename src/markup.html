@@ -46,6 +46,22 @@
 </div>
 </div>
 <aside class="card spot">
+<h2 class="card-h">{{featTitle}}</h2>
+<p class="card-sub">Cidades grandes com o maior nível de aviso. Toque para ir até a cidade.</p>
+<div class="stack">
+<sc-for list="{{featured}}" as="ft" hint-placeholder-count="8">
+<button type="button" onClick="{{ft.pick}}" class="pill-row">
+<span class="pr-name">{{ft.name}}</span>
+<span class="pr-uf">{{ft.uf}}</span>
+<span class="lvl-chip" style="background: {{ft.bg}}; color: {{ft.fg}}">{{ft.level}}</span>
+</button>
+</sc-for>
+<sc-if value="{{featNone}}" hint-placeholder-val="{{ false }}">
+<p class="muted">Nenhuma cidade grande com aviso neste horário.</p>
+</sc-if>
+</div>
+</aside>
+<aside class="card spot">
 <h2 class="card-h">Onde há mais avisos</h2>
 <p class="card-sub">Municípios com aviso, por estado. Toque para aproximar.</p>
 <ol class="rank">
@@ -64,22 +80,18 @@
 </sc-for>
 </ol>
 </aside>
-<aside class="card spot">
-<h2 class="card-h">{{featTitle}}</h2>
-<p class="card-sub">Cidades grandes com o maior nível de aviso. Toque para ir até a cidade.</p>
-<div class="stack">
-<sc-for list="{{featured}}" as="ft" hint-placeholder-count="8">
-<button type="button" onClick="{{ft.pick}}" class="pill-row">
-<span class="pr-name">{{ft.name}}</span>
-<span class="pr-uf">{{ft.uf}}</span>
-<span class="lvl-chip" style="background: {{ft.bg}}; color: {{ft.fg}}">{{ft.level}}</span>
-</button>
-</sc-for>
-<sc-if value="{{featNone}}" hint-placeholder-val="{{ false }}">
-<p class="muted">Nenhuma cidade grande com aviso neste horário.</p>
-</sc-if>
+<sc-if value="{{showAds}}" hint-placeholder-val="{{ true }}">
+<div class="ad-slot ad-pg-lat">
+<a href="https://preggos.com.br/?utm_source=tempoechuva&amp;utm_medium=anuncio&amp;utm_content=lateral-esquerda" target="_blank" rel="sponsored noopener" aria-label="Preggos, alerta de licitações. Abre o site em nova aba" class="ad-pgf">
+<span class="ad-label">Publicidade</span>
+<span class="ad-pgf-img"><img src="anuncio:preggos-radar.png" alt="Tela do radar de licitações do Preggos com licitações abertas, valores e prazos" width="600" height="325" decoding="async"></span>
+<span class="ad-pgf-body"><span class="ad-pgf-brand"><svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="92" fill="#ffffff"></rect><path fill="#000000" d="M108 72h164c83 0 137 49 137 126S355 324 272 324h-58v116H108V72zm106 91v70h59c28 0 43-12 43-35s-15-35-43-35h-59z"></path><path fill="#ffffff" d="M156 177h89l-28-27 22-22 66 66-66 66-22-22 28-27h-89z"></path></svg><span>Preggos</span></span>
+<span class="ad-pgf-h">Licitações do seu ramo <span>no WhatsApp</span>, assim que saem no PNCP.</span>
+<span class="ad-pgf-s">Pregão, dispensa e concorrência filtrados pelo CNPJ. Consulta grátis.</span>
+<span class="ad-pgf-btn">Ver licitações abertas<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></span>
+</a>
 </div>
-</aside>
+</sc-if>
 </div>
 
 <div class="mapcard">
@@ -393,19 +405,6 @@
 <a href="{{waUrl}}" target="_blank" rel="noopener" class="wa-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7c.1.2 1.9 2.9 4.6 4 1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"></path></svg>Enviar no WhatsApp</a>
 <button id="share-btn" type="button" onClick="{{share}}" class="btn-primary btn-block">{{shareLabel}}</button>
 </div>
-
-<sc-if value="{{showAds}}" hint-placeholder-val="{{ true }}">
-<div class="ad-slot ad-pg-dir">
-<a href="https://preggos.com.br/?utm_source=tempoechuva&amp;utm_medium=anuncio&amp;utm_content=lateral-direita" target="_blank" rel="sponsored noopener" aria-label="Preggos, alerta de licitações. Abre o site em nova aba" class="ad-pgf">
-<span class="ad-label">Publicidade</span>
-<span class="ad-pgf-img"><img src="anuncio:preggos-radar.png" alt="Tela do radar de licitações do Preggos com licitações abertas, valores e prazos" width="600" height="325" decoding="async"></span>
-<span class="ad-pgf-body"><span class="ad-pgf-brand"><svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="92" fill="#ffffff"></rect><path fill="#000000" d="M108 72h164c83 0 137 49 137 126S355 324 272 324h-58v116H108V72zm106 91v70h59c28 0 43-12 43-35s-15-35-43-35h-59z"></path><path fill="#ffffff" d="M156 177h89l-28-27 22-22 66 66-66 66-22-22 28-27h-89z"></path></svg><span>Preggos</span></span>
-<span class="ad-pgf-h">Licitações do seu ramo <span>no WhatsApp</span>, assim que saem no PNCP.</span>
-<span class="ad-pgf-s">Pregão, dispensa e concorrência filtrados pelo CNPJ. Consulta grátis.</span>
-<span class="ad-pgf-btn">Ver licitações abertas<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></span>
-</a>
-</div>
-</sc-if>
 </aside>
 </div>
 </div>
