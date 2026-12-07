@@ -1,4 +1,4 @@
-// Anúncios interativos da página inicial.
+// Anúncio interativo da página inicial.
 //
 // SensorFlow, "Temporal x câmara fria" (acima do globo do tempo): mostra quantos municípios do estado estão em aviso do
 // INMET que cita risco de corte de energia (o mesmo data/avisos/atual.json que a página já baixa; dado real, nada
@@ -6,11 +6,7 @@
 // faz quando o temporal derruba a energia, o preço de lista (R$ 89 por ponto por mês, publicado em sensorflow.tech) e
 // monta a mensagem pronta para o WhatsApp comercial deles. O estado vem do que a pessoa escolheu aqui antes, do lugar
 // marcado no mapa ou do estado aberto no mapa; senão, o Brasil inteiro.
-// (O radar de licitações do Preggos que ficava aqui está no commit 420029a.)
-//
-// Speedlabor, "Chamado em 2 toques": a pessoa escolhe o que precisa e o equipamento (lista do portfólio publicado no
-// site da Speedlabor) e o anúncio monta a mensagem pronta para o WhatsApp da empresa. Mostra se o atendimento está
-// aberto agora (segunda a sexta, 8h às 18h, horário de Brasília, como no site deles).
+// (O radar de licitações do Preggos que ficava aqui está no commit 420029a; o "Chamado em 2 toques" da Speedlabor, no 8e50d6e.)
 //
 // Os links são rel="sponsored": a central já conta vistas e cliques desses anúncios (server/visitas.js). O botão do
 // WhatsApp do SensorFlow leva data-ad="sensorflow.tech" para o clique contar para o anunciante, e não para wa.me.
@@ -72,27 +68,6 @@ const HTML_SENSOR = '<div class="sfx" id="sfx" data-preco="' + SF_PRECO + '" dat
   '<div class="sfx-foot"><a class="sfx-cta" id="sfx-cta" data-ad="sensorflow.tech" href="https://wa.me/' + SF_WA + '" target="_blank" rel="sponsored noopener">' + ICO.zap.replace('width="16" height="16"', 'width="18" height="18"') + 'Falar com um especialista</a>' +
   '<a class="sfx-mais" href="' + SF_SITE.replace('utm_campaign=temporal-energia', 'utm_campaign=temporal-energia&amp;utm_content=simulador') + '#simulador" target="_blank" rel="sponsored noopener">Testar o simulador <span aria-hidden="true">→</span></a></div>' +
   '<p class="sfx-src" id="sfx-src">Avisos do INMET. Preço de lista do SensorFlow; volume e prazo entram na proposta. Publicidade.</p>' +
-  '</div>';
-
-// Speedlabor: o que consta no site deles (serviços e portfólio)
-const SP_PRECISA = [['manutenção', 'Manutenção'], ['peças de reposição', 'Peças'], ['reagentes e insumos', 'Reagentes e insumos'], ['assessoria científica', 'Assessoria científica'], ['comprar um equipamento', 'Comprar equipamento']];
-const SP_EQUIP = [['Mindray', ['BS 360e']], ['Vyttra', ['BM 200', 'BM 240 PRO', 'BM 300', 'BM 360 PRO', 'Hemacounter SL 5380']], ['Ortho', ['Vitros 250', 'Vitros 3600', 'Vitros 4600', 'Vitros 5600']]];
-const SP_WA = '5531995638939';
-
-const HTML_SPEED = '<div class="spx" id="spx">' +
-  '<div class="spx-top"><a class="spx-brand" href="https://speedlabor.com.br/?utm_source=tempoechuva&amp;utm_medium=anuncio&amp;utm_campaign=chamado" target="_blank" rel="sponsored noopener"><img src="anuncio:speedlabor-logo.png" alt="" width="46" height="30"><span><span class="spx-name">SPEED<span>LABOR</span></span><span class="spx-tag">Manutenção e assessoria para laboratórios e hospitais</span></span></a>' +
-  '<span class="spx-hora" id="spx-hora"><i aria-hidden="true"></i><span>Seg a sex, 8h às 18h</span></span></div>' +
-  '<p class="spx-h">Equipamento do laboratório parado? <span>Monte o chamado em 2 toques.</span></p>' +
-  '<div class="spx-grid"><div class="spx-passos">' +
-  '<div class="spx-passo"><span class="spx-k">1. O que você precisa?</span><div class="spx-chips" role="group" aria-label="O que você precisa" id="spx-p">' +
-  SP_PRECISA.map(([v, n], i) => '<button type="button" class="spx-chip" data-v="' + v + '" aria-pressed="' + (i === 0) + '">' + n + '</button>').join('') + '</div></div>' +
-  '<div class="spx-passo"><span class="spx-k">2. Qual equipamento?</span><div class="spx-chips spx-eq" role="group" aria-label="Equipamento" id="spx-e">' +
-  SP_EQUIP.map(([m, l]) => '<span class="spx-marca">' + m + '</span>' + l.map((e) => '<button type="button" class="spx-chip" data-v="' + m + ' ' + e + '" aria-pressed="false">' + e + '</button>').join('')).join('') +
-  '<button type="button" class="spx-chip" data-v="" aria-pressed="true">Outro</button></div></div></div>' +
-  '<div class="spx-zap"><span class="spx-k">Sua mensagem</span><div class="spx-bolha" id="spx-msg"></div>' +
-  '<a class="spx-go" id="spx-go" href="https://wa.me/' + SP_WA + '" target="_blank" rel="sponsored noopener"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.2z"/></svg>Enviar no WhatsApp</a>' +
-  '<a class="spx-tel" href="tel:+553121272555" rel="sponsored noopener">ou ligue (31) 2127-2555</a></div></div>' +
-  '<p class="spx-nota">Speedlabor Diagnósticos, Belo Horizonte. Mindray, Vyttra e Ortho: equipamentos do portfólio da Speedlabor. Publicidade.</p>' +
   '</div>';
 
 const CSS = [
@@ -168,35 +143,8 @@ const CSS = [
     // no celular, mais curto: sem as linhas de apoio dos passos, preço ao lado da quantidade, simulador como link simples
     '.sfx-p-s,.sfx-k em{display:none}.sfx-passos li{padding:5px 0}.sfx-passos li:not(:last-child)::after{top:37px}.sfx-qtd{flex-wrap:nowrap}.sfx-preco{min-width:0}.sfx-preco b{font-size:19px}' +
     '.sfx-cta{width:100%;justify-content:center}.sfx-mais{width:100%;justify-content:center;height:auto;padding:6px 0;border:0}}',
-  // ---- Speedlabor: chamado em 2 toques ----
-  '.spx{max-width:980px;margin:0 auto;padding:20px 22px;border:1px solid #2A1F45;border-radius:22px;background:radial-gradient(60% 110% at 100% 0%,rgba(214,51,111,.3),transparent 58%),radial-gradient(55% 90% at 0% 100%,rgba(91,110,225,.26),transparent 60%),#0C0716;color:#F1E9F4}',
-  '.spx-top{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}',
-  '.spx-brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}.spx-brand img{display:block;width:46px;height:auto}',
-  '.spx-name{display:block;font-family:var(--display);font-stretch:108%;font-weight:800;font-size:21px;letter-spacing:.02em;line-height:1}.spx-name span{color:#D6336F}',
-  '.spx-tag{display:block;margin-top:3px;font-size:12px;color:#B09FC0}',
-  '.spx-hora{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06);font-size:12.5px;font-weight:700;color:#D9CCE3}',
-  '.spx-hora i{width:8px;height:8px;border-radius:50%;background:#8A7E96}.spx-hora.aberto i{background:#3DDC84;box-shadow:0 0 0 3px rgba(61,220,132,.22)}.spx-hora.aberto{color:#B8F5CF}',
-  '.spx-h{margin:16px 0 0;font-weight:800;font-size:21px;line-height:1.25}.spx-h span{background:linear-gradient(100deg,#FF6FA3,#9DAAFF);-webkit-background-clip:text;background-clip:text;color:transparent}',
-  '.spx-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px 24px;margin-top:14px;align-items:start}',
-  '.spx-passo+.spx-passo{margin-top:14px}',
-  '.spx-k{display:block;margin-bottom:8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#B09FC0}',
-  '.spx-chips{display:flex;flex-wrap:wrap;gap:7px;align-items:center}',
-  '.spx-marca{flex-basis:100%;margin-top:4px;font-size:11.5px;font-weight:700;color:#8A7E96}.spx-marca:first-child{margin-top:0}',
-  '.spx-chip{height:34px;padding:0 13px;border-radius:999px;border:1px solid #3A2D57;background:rgba(255,255,255,.04);color:#E5DAEE;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,transform .12s}',
-  '.spx-chip:hover{border-color:#6B4E93}.spx-chip:active{transform:scale(.96)}',
-  '.spx-chip[aria-pressed="true"]{background:linear-gradient(120deg,#D6336F,#5B6EE1);border-color:transparent;color:#fff}',
-  '.spx-eq .spx-chip[data-v=""]{margin-top:4px}',
-  '.spx-zap{padding:14px;border-radius:16px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.07)}',
-  '.spx-bolha{position:relative;padding:11px 13px;border-radius:14px 14px 14px 4px;background:#1F5C4A;color:#EAF7F1;font-size:14px;line-height:1.45;min-height:64px;transition:background .2s}',
-  '.spx-bolha.mudou{animation:spxPop .3s ease}',
-  '@keyframes spxPop{0%{transform:scale(.98)}60%{transform:scale(1.01)}100%{transform:none}}',
-  '.spx-go{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;margin-top:12px;border-radius:13px;background:#25D366;color:#06170D;font-weight:800;font-size:14.5px;text-decoration:none;transition:transform .15s,filter .15s}.spx-go:hover{transform:translateY(-1px);filter:brightness(1.05)}',
-  '.spx-tel{display:block;margin-top:8px;text-align:center;font-size:12.5px;color:#B09FC0;text-decoration:none}.spx-tel:hover{color:#fff}',
-  '.spx-nota{margin:14px 0 0;font-size:11.5px;color:#7E7090;line-height:1.4}',
-  '@media (max-width:820px){.spx-grid{grid-template-columns:minmax(0,1fr)}}',
-  '@media (max-width:520px){.spx{padding:16px}.spx-h{font-size:18px}}',
-  'body.calmo .sfx-live i,body.calmo .spx-bolha.mudou{animation:none}body.calmo .sfx-passos li,body.calmo .sfx-ico,body.calmo .sfx-bolha{transition:none}',
-  '@media (prefers-reduced-motion:reduce){.sfx-live i,.spx-bolha.mudou{animation:none}.sfx-passos li,.sfx-ico,.sfx-bolha{transition:none}}'
+  'body.calmo .sfx-live i{animation:none}body.calmo .sfx-passos li,body.calmo .sfx-ico,body.calmo .sfx-bolha{transition:none}',
+  '@media (prefers-reduced-motion:reduce){.sfx-live i{animation:none}.sfx-passos li,.sfx-ico,.sfx-bolha{transition:none}}'
 ].join('');
 
 // roda na página (vira texto); sem dependências
@@ -336,39 +284,7 @@ function scriptInterativos() {
       new IntersectionObserver(function (es) { liga(es[0].isIntersecting); }, { threshold: 0.2 }).observe(sf);
     } else { carrega(); liga(true); }
   })();
-
-  // ---------- Speedlabor ----------
-  var sp = document.getElementById('spx');
-  if (sp) (function () {
-    var msg = document.getElementById('spx-msg'), go = document.getElementById('spx-go'), hora = document.getElementById('spx-hora');
-    function marcado(id) { var b = document.querySelector('#' + id + ' [aria-pressed="true"]'); return b ? b.getAttribute('data-v') : ''; }
-    function monta() {
-      var p = marcado('spx-p'), e = marcado('spx-e');
-      var t = 'Olá, Speedlabor! Vim pelo Tempo e Chuva. Preciso de ' + p + (e ? ' para o ' + e : (p === 'comprar um equipamento' ? ' para o laboratório' : ' para um equipamento do laboratório')) + '.';
-      if (p === 'comprar um equipamento') t = 'Olá, Speedlabor! Vim pelo Tempo e Chuva. Quero ' + p + (e ? ': ' + e : ' para o laboratório') + '.';
-      msg.textContent = t; msg.classList.remove('mudou'); void msg.offsetWidth; msg.classList.add('mudou');
-      go.href = 'https://wa.me/5531995638939?text=' + encodeURIComponent(t);
-    }
-    ['spx-p', 'spx-e'].forEach(function (id) {
-      document.getElementById(id).addEventListener('click', function (ev) {
-        var b = ev.target.closest && ev.target.closest('.spx-chip'); if (!b) return;
-        this.querySelectorAll('.spx-chip').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-        monta();
-      });
-    });
-    // atendimento: segunda a sexta, 8h às 18h (horário de Brasília)
-    function relogio() {
-      try {
-        var f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date()), d = '', h = 0;
-        f.forEach(function (x) { if (x.type === 'weekday') d = x.value; if (x.type === 'hour') h = +x.value % 24; });
-        var util = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(d) >= 0, aberto = util && h >= 8 && h < 18;
-        hora.classList.toggle('aberto', aberto);
-        hora.lastChild.textContent = aberto ? 'Atendendo agora, até as 18h' : (util && h < 8 ? 'Abre hoje às 8h' : 'Fechado agora · seg a sex, 8h às 18h');
-      } catch (e) { /* navegador sem fuso: fica o texto fixo */ }
-    }
-    monta(); relogio(); setInterval(relogio, 60000);
-  })();
 }
 const SCRIPT = '(function(){var f=' + scriptInterativos.toString() + ';if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(f,0)});else setTimeout(f,0)})();';
 
-module.exports = { CSS, HTML_SENSOR, HTML_SPEED, SCRIPT };
+module.exports = { CSS, HTML_SENSOR, SCRIPT };

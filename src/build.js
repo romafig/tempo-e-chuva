@@ -8,7 +8,7 @@ const rd = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 // imagens dos anúncios (src/anuncios/) entram embutidas: src="anuncio:arquivo.png" vira data URI,
 // para aparecerem até com o arquivo aberto do disco e sem depender do site do anunciante
-const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace('<div id="sfx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SENSOR).replace('<div id="spx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SPEED).replace('<div id="mt-mundo-slot"></div>', require('../server/mapa-tempo').LANDING.HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
+const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace('<div id="sfx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SENSOR).replace('<div id="mt-mundo-slot"></div>', require('../server/mapa-tempo').LANDING.HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
   const tipo = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp' }[ext];
   return 'data:' + tipo + ';base64,' + fs.readFileSync(path.join(ROOT, 'src', 'anuncios', f)).toString('base64');
 });
@@ -74,8 +74,6 @@ const R = [
   ['legend', 'aria-label="Filtrar por nível"', 0, 0],
   ['gauges', 'aria-label="Pluviômetros do CEMADEN"', 0, 0],
   ['panel', 'value="{{isCity}}"', 0, 0, 'id="share-btn"'],
-  ['ad1', 'value="{{showAds}}"', 0, 0],
-  ['ad2', 'value="{{showAds}}"', 0, 1],
   ['levels', 'list="{{levelList}}"', 0, 0],
   ['faq', 'list="{{faqs}}"', 0, 0],
 ];
@@ -815,30 +813,7 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 .ad-native-name{display:block;margin-top:6px;font-family:var(--display);font-stretch:108%;font-weight:800;font-size:22px}
 .ad-native-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .ad-slot{min-width:0}
-.ad-slot-sf{margin:0}
-.ad-sf-mobile{display:none}
-.ad-sf{position:relative;display:flex;width:100%;max-width:300px;flex-direction:column;gap:12px;padding:16px 18px;border:1px solid #1E2A44;border-radius:18px;background:radial-gradient(110% 90% at 100% 0%,rgba(167,139,250,.28),transparent 55%),radial-gradient(90% 80% at 0% 100%,rgba(34,211,238,.22),transparent 60%),#0B1220;color:#F8FAFC;text-decoration:none;overflow:hidden;transition:transform .3s var(--ease),border-color .3s}
-.ad-sf:hover{transform:translateY(-3px);border-color:#334155}
-.ad-sf .ad-label{margin:0;color:#94A3B8}
-.ad-sf-top{display:flex;align-items:center;gap:10px}
-.ad-sf-top img{flex:none;display:block;width:44px;height:44px}
-.ad-sf-name{display:block;font-family:var(--display);font-stretch:108%;font-weight:800;font-size:21px;line-height:1}
-.ad-sf-name span{background:linear-gradient(90deg,#22D3EE,#A78BFA);-webkit-background-clip:text;background-clip:text;color:transparent}
-.ad-sf-tag{display:block;font-size:12px;color:#94A3B8;margin-top:4px}
-.ad-sf-text{font-size:15px;line-height:1.4;font-weight:600;color:#E2E8F0}
-.ad-sf-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#94A3B8}
-.ad-sf-btn{flex:none;background:linear-gradient(120deg,#22D3EE,#A78BFA);color:#0B1220;font-weight:800;font-size:13px;padding:8px 14px;border-radius:999px}
-.ad-speed{display:flex;flex-direction:column;justify-content:space-between;width:100%;max-width:300px;height:250px;padding:18px 20px;border:1px solid #2A1F45;border-radius:18px;background:radial-gradient(120% 90% at 100% 0%,rgba(214,51,111,.35),transparent 55%),radial-gradient(90% 80% at 0% 100%,rgba(91,110,225,.3),transparent 60%),#0C0716;color:#F1E9F4;text-decoration:none;overflow:hidden;transition:transform .3s var(--ease)}
-.ad-speed:hover{transform:translateY(-3px)}
-.ad-speed-top{display:flex;align-items:center;gap:10px}
-.ad-speed-top img{display:block;width:46px;height:auto}
-.ad-speed-name{display:block;font-family:var(--display);font-stretch:108%;font-weight:800;font-size:21px;letter-spacing:.02em;line-height:1}
-.ad-speed-name span{color:#D6336F}
-.ad-speed-tag{display:block;font-size:12px;color:#B09FC0;margin-top:3px}
-.ad-speed-text{font-size:16px;line-height:1.4;font-weight:700}
-.ad-speed-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#B09FC0}
-.ad-speed-btn{flex:none;background:linear-gradient(120deg,#D6336F,#4A2A86 55%,#5B6EE1);color:#fff;font-weight:700;font-size:13px;padding:8px 14px;border-radius:999px}
-.ad-pg-esq,.ad-pg-dir{margin-top:16px}
+.ad-pg-dir{margin-top:16px}
 .ad-pgf{display:flex;flex-direction:column;width:100%;max-width:300px;border:1px solid #232329;border-radius:18px;background:radial-gradient(120% 70% at 100% 100%,rgba(43,99,255,.3),transparent 60%),#070708;color:#F2F3F5;text-decoration:none;overflow:hidden;transition:transform .3s var(--ease),border-color .3s}
 .ad-pgf:hover{transform:translateY(-3px);border-color:#2B63FF}
 .ad-pgf .ad-label{margin:0;padding:12px 16px 10px;color:#9A9CA6}
@@ -851,7 +826,6 @@ body.calmo .uf-pop,body.calmo .uf-fd,body.calmo .uf-chev{transition:none}
 .ad-pgf-s{font-size:13px;line-height:1.45;color:#9A9CA6}
 .ad-pgf-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:4px;background:#2B63FF;color:#fff;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px}
 @media (max-width:1180px){.ad-pgf{max-width:none}}
-@media (max-width:760px){.ad-pg-esq{display:none}}
 .ad-band{padding-top:12px;padding-bottom:8px}
 ${require('../server/preggos').CSS}
 ${require('../server/anuncios-interativos').CSS}
@@ -909,8 +883,6 @@ ${require('../server/mapa-tempo').LANDING.CSS}
 }
 /* ---------- celular ---------- */
 @media (max-width:760px){
-.ad-sf-desk{display:none}
-.ad-sf-mobile{display:block}
 .wrap,.wrap-wide{padding:0 12px}
 .topbar{padding:8px 12px}
 .nav{display:none}
@@ -935,7 +907,6 @@ ${require('../server/mapa-tempo').LANDING.CSS}
 .h1{font-size:clamp(28px,8vw,36px)}
 .card{padding:18px}
 .panel{padding:18px}
-.ad-speed,.ad-sf{max-width:none}
 .section{padding:64px 0}
 .faq-q{padding:18px 16px;font-size:16px}
 .faq-a{padding:0 16px 18px}
