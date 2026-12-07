@@ -19,6 +19,9 @@ class Component extends DCLogic {
     this.REFRESH_MS = Math.max(1, parseFloat(qMin ? qMin[1] : props && props.refreshMin) || 1) * 60 * 1000;
     // versão leve (build com --sem-zonas): as zonas de cada cidade vêm deste endereço
     this.ZONAS_URL = (props && props.zonasUrl) || 'data/zonas/';
+    // contorno detalhado de cada município (data/limites/CODIGO.json, IBGE 2022 a ~30 m), baixado ao aproximar
+    this.LIMITES_URL = (props && props.limitesUrl) || 'data/limites/';
+    this.lInFlight = 0;
     this.BIDX_URL = (props && props.bairrosIdxUrl) || 'data/bairros-idx.json';
     // arquivos do coletor (server/coletor.js), quando a página está num site
     this.HIST_URL = (props && props.histUrl) || 'data/avisos/historico.json';
@@ -43,6 +46,7 @@ class Component extends DCLogic {
     this.KX = 0.9659; this.LON0 = -74.1; this.LAT0 = 5.4;
     // bairros oficiais do IBGE (Censo 2022), carregados por cidade quando o zoom passa de ZB
     this.ZB = 8;
+    this.ZL = 5; // a partir deste zoom os municípios da área usam o contorno detalhado
     this.ZMAX = 400; // zoom máximo (×), alto o bastante para separar bairros pequenos
     this.bIdx = null;     // código do bairro -> nome (índice leve para a busca)
     this.bMuns = null;    // Set de municípios que têm bairros
@@ -485,6 +489,43 @@ class Component extends DCLogic {
       .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
       .then((txt) => { m.bText = txt; delete m.B; this.bairrosOf(m); this.schedule(); this.setState({ zonasAt: Date.now() }); })
       .catch(() => { m.bFetching = false; m.bFailAt = Date.now(); });
+  }
+
+  // contorno detalhado do município (anéis) ou null enquanto não chegou; pede ao servidor sob demanda
+  limOf(m) {
+    if (!m) return null;
+    if (m.L) return m.L;
+    if (m.L === null) return null;
+    if (!m.lFetching && (!m.lFailAt || Date.now() - m.lFailAt > 30000) && this.lInFlight < 24 && typeof fetch !== 'undefined') {
+      m.lFetching = true; this.lInFlight++;
+      fetch(this.LIMITES_URL + m.id + '.json')
+        .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then((tp) => {
+          const rings = this.decodeTopo(tp), obj = tp.objects[Object.keys(tp.objects)[0]];
+          let rs = [];
+          obj.geometries.forEach((g) => { rs = rs.concat(rings(g)); });
+          if (rs.length) { m.L = rs; m.pl = this.pathOf(rs); } else m.L = null;
+          m.lSent = false;
+        })
+        .catch(() => { m.lFailAt = Date.now(); })
+        .then(() => { m.lFetching = false; this.lInFlight--; this.baseVer++; this.schedule(); });
+    }
+    return null;
+  }
+
+  // municípios da área com contorno detalhado já carregado (pede os que faltam); o em foco e os maiores primeiro
+  limCities(wx0, wy0, wx1, wy1) {
+    const G = this.G, cand = [], out = [];
+    for (let i = 0; i < G.muns.length; i++) {
+      const m = G.muns[i], b = m.bb;
+      if (b[2] < wx0 || b[0] > wx1 || b[3] < wy0 || b[1] > wy1) continue;
+      if (this.solo && m.uf !== this.solo) continue;
+      const ov = (Math.min(b[2], wx1) - Math.max(b[0], wx0)) * (Math.min(b[3], wy1) - Math.max(b[1], wy0));
+      cand.push({ m: m, o: this.focus && this.focus.id === m.id ? Infinity : ov });
+    }
+    cand.sort((p, q) => q.o - p.o);
+    for (let i = 0; i < cand.length && i < 260; i++) if (this.limOf(cand[i].m)) out.push(cand[i].m);
+    return out;
   }
 
   bairrosOf(m) {
@@ -1237,13 +1278,15 @@ class Component extends DCLogic {
     if (!G) return null;
     const v = this.view, wx = (x - v.tx) / v.s, wy = (y - v.ty) / v.s;
     const ms = G.muns;
+    let fall = null; // contorno simplificado: só se nenhum detalhado bater
     for (let i = 0; i < ms.length; i++) {
       const b = ms[i].bb;
-      if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) continue;
+      if (wx < b[0] - 0.02 || wx > b[2] + 0.02 || wy < b[1] - 0.02 || wy > b[3] + 0.02) continue;
       if (this.solo && ms[i].uf !== this.solo) continue;
-      if (this.inside(ms[i].rings, wx, wy)) return ms[i];
+      if (ms[i].L) { if (this.inside(ms[i].L, wx, wy)) return ms[i]; continue; }
+      if (!fall && this.inside(ms[i].rings, wx, wy)) fall = ms[i];
     }
-    return null;
+    return fall;
   }
 
   /* ---------- eventos ---------- */
@@ -1630,11 +1673,16 @@ class Component extends DCLogic {
     ctx.lineWidth = (0.45 + 0.14 * Math.min(k, 8)) / s;
     ctx.strokeStyle = 'rgba(0, 0, 0, ' + (0.3 + Math.min(k, 6) * 0.07).toFixed(2) + ')';
     if (every) ctx.stroke(G.allPath); else ufs.forEach((uf) => { if (G.allByUF[uf]) ctx.stroke(G.allByUF[uf]); });
-    // bairros das cidades na área (carregados sob demanda)
+    // perto: contorno detalhado dos municípios da área por cima do simplificado (mesma malha do IBGE dos bairros)
+    const lc = k >= this.ZL ? this.limCities(wx0, wy0, wx1, wy1) : [];
+    lc.forEach((m) => { ctx.fillStyle = this.lvOn[m.lv] ? this.FILL[m.lv] : this.FILL_OFF[m.lv]; ctx.fill(m.pl, 'evenodd'); });
+    // bairros das cidades na área (carregados sob demanda), recortados pelo contorno do município
     if (k >= this.ZB) {
       const fade = Math.min(1, (k - this.ZB) / 2 + 0.35);
       this.bairroCities(wx0, wy0, wx1, wy1, true).forEach((m) => {
         if (!m.bPaths) return;
+        ctx.save();
+        if (m.pl) ctx.clip(m.pl, 'evenodd');
         ctx.globalAlpha = fade;
         for (let l = 0; l < 4; l++) {
           ctx.fillStyle = this.lvOn[l] ? this.FILL[l] : this.FILL_OFF[l];
@@ -1643,9 +1691,13 @@ class Component extends DCLogic {
         ctx.globalAlpha = 1;
         ctx.lineWidth = 0.9 / s; ctx.strokeStyle = 'rgba(0, 0, 0, ' + (0.35 + 0.4 * fade).toFixed(2) + ')';
         ctx.stroke(m.bAll);
-        ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.stroke(m.p);
+        ctx.restore();
+        if (!m.pl) { ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'; ctx.stroke(m.p); }
       });
+    }
+    if (lc.length) {
+      ctx.lineWidth = Math.max(1.2, 0.45 + 0.14 * Math.min(k, 8)) / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
+      lc.forEach((m) => ctx.stroke(m.pl));
     }
     // divisas dos estados: faixa escura com fio claro por cima
     const spx = 1.1 + 0.25 * Math.min(k, 6);
@@ -1688,7 +1740,7 @@ class Component extends DCLogic {
   dropWorker() {
     if (this.wk) { try { this.wk.terminate(); } catch (e) { /* ignore */ } }
     this.wk = null; this.wkReady = false; this.wkBusy = false;
-    if (this.G) this.G.muns.forEach((m) => { m.bSent = false; });
+    if (this.G) this.G.muns.forEach((m) => { m.bSent = false; m.lSent = false; });
     this.schedule();
   }
 
@@ -1702,9 +1754,15 @@ class Component extends DCLogic {
     const v = { s: this.view.s, tx: this.view.tx, ty: this.view.ty }, s = v.s, k = s / this.s0, mw = M / bp;
     const levels = new Uint8Array(G.muns.length);
     for (let i = 0; i < G.muns.length; i++) levels[i] = G.muns[i].lv;
-    const bc = [];
+    const bc = [], lc = [];
+    const wx0 = (-mw - v.tx) / s, wy0 = (-mw - v.ty) / s, wx1 = (w + mw - v.tx) / s, wy1 = (h + mw - v.ty) / s;
+    if (k >= this.ZL) {
+      this.limCities(wx0, wy0, wx1, wy1).forEach((m) => {
+        if (!m.lSent) { this.wk.postMessage({ type: 'lim', mi: m.i, rings: m.L }); m.lSent = true; }
+        lc.push(m.i);
+      });
+    }
     if (k >= this.ZB) {
-      const wx0 = (-mw - v.tx) / s, wy0 = (-mw - v.ty) / s, wx1 = (w + mw - v.tx) / s, wy1 = (h + mw - v.ty) / s;
       this.bairroCities(wx0, wy0, wx1, wy1, true).forEach((m) => {
         if (!m.B || !m.bPaths) return;
         if (!m.bSent) { this.wk.postMessage({ type: 'bairros', id: m.id, mi: m.i, rings: m.B.map((b) => b.rings) }); m.bSent = true; }
@@ -1717,7 +1775,7 @@ class Component extends DCLogic {
     this.wkMeta = { job: job, s: v.s, tx: v.tx, ty: v.ty, bp: bp, M: M, cw: cw, ch: ch, dw: this.canvas.width, dh: this.canvas.height, q: this.baseQ, ver: this.baseVer };
     this.wkBusy = true; this.wkAgain = false;
     this.wk.postMessage({
-      type: 'render', job: job, view: v, bp: bp, M: M, cw: cw, ch: ch, w: w, h: h, k: k, ZB: this.ZB,
+      type: 'render', job: job, view: v, bp: bp, M: M, cw: cw, ch: ch, w: w, h: h, k: k, ZB: this.ZB, lc: lc,
       lvOn: this.lvOn.slice(), FILL: this.FILL, FILL_OFF: this.FILL_OFF, levels: levels, bc: bc, solo: this.solo
     }, [levels.buffer]);
   }
@@ -1743,7 +1801,7 @@ class Component extends DCLogic {
   // código do processo paralelo (vira texto e roda num Worker; não enxerga nada da página)
   workerMain() {
     let muns = null, idxByUF = {}, allPath = null, allByUF = {}, statePath = null, ufPaths = {}, ufBB = {}, lvByUF = {}, levels = null, canvas = null;
-    const cities = {};
+    const cities = {}, lims = {};
     const pathOf = (rs) => {
       const p = new Path2D();
       for (let q = 0; q < rs.length; q++) {
@@ -1772,10 +1830,11 @@ class Component extends DCLogic {
           self.postMessage({ type: 'ready' });
           return;
         }
+        if (d.type === 'lim') { lims[d.mi] = pathOf(d.rings); return; }
         if (d.type === 'bairros') {
           const B = d.rings.map(pathOf), all = new Path2D();
           B.forEach((p) => all.addPath(p));
-          cities[d.id] = { B: B, all: all, p: muns[d.mi].p, key: '', paths: null };
+          cities[d.id] = { B: B, all: all, p: muns[d.mi].p, mi: d.mi, key: '', paths: null };
           return;
         }
         if (d.type !== 'render') return;
@@ -1809,6 +1868,8 @@ class Component extends DCLogic {
         ctx.lineWidth = (0.45 + 0.14 * Math.min(k, 8)) / s;
         ctx.strokeStyle = 'rgba(0, 0, 0, ' + (0.3 + Math.min(k, 6) * 0.07).toFixed(2) + ')';
         if (every) ctx.stroke(allPath); else ufs.forEach((uf) => { if (allByUF[uf]) ctx.stroke(allByUF[uf]); });
+        const lc = (d.lc || []).filter((i) => lims[i]);
+        lc.forEach((i) => { ctx.fillStyle = d.lvOn[L[i]] ? d.FILL[L[i]] : d.FILL_OFF[L[i]]; ctx.fill(lims[i], 'evenodd'); });
         if (k >= d.ZB) {
           const fade = Math.min(1, (k - d.ZB) / 2 + 0.35);
           d.bc.forEach((b) => {
@@ -1820,6 +1881,9 @@ class Component extends DCLogic {
               for (let i = 0; i < cy.B.length; i++) ps[b.lv[i] || 0].addPath(cy.B[i]);
               cy.paths = ps; cy.key = key;
             }
+            const lp = lims[cy.mi];
+            ctx.save();
+            if (lp) ctx.clip(lp, 'evenodd');
             ctx.globalAlpha = fade;
             for (let l = 0; l < 4; l++) {
               ctx.fillStyle = d.lvOn[l] ? d.FILL[l] : d.FILL_OFF[l];
@@ -1828,9 +1892,13 @@ class Component extends DCLogic {
             ctx.globalAlpha = 1;
             ctx.lineWidth = 0.9 / s; ctx.strokeStyle = 'rgba(0, 0, 0, ' + (0.35 + 0.4 * fade).toFixed(2) + ')';
             ctx.stroke(cy.all);
-            ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-            ctx.stroke(cy.p);
+            ctx.restore();
+            if (!lp) { ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'; ctx.stroke(cy.p); }
           });
+        }
+        if (lc.length) {
+          ctx.lineWidth = Math.max(1.2, 0.45 + 0.14 * Math.min(k, 8)) / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
+          lc.forEach((i) => ctx.stroke(lims[i]));
         }
         const spx = 1.1 + 0.25 * Math.min(k, 6);
         const states = (fn) => { if (every) fn(statePath); else ufs.forEach((uf) => { if (ufPaths[uf]) fn(ufPaths[uf]); }); };
@@ -1905,14 +1973,16 @@ class Component extends DCLogic {
     }
     if (f && f.k === 'city' && G.byId[f.id] && k >= this.ZC) {
       const m = G.byId[f.id];
-      ctx.lineWidth = 4.5 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'; ctx.stroke(m.p);
-      ctx.lineWidth = 2.4 / s; ctx.strokeStyle = '#FFFFFF'; ctx.stroke(m.p);
+      const mp = m.pl || m.p;
+      ctx.lineWidth = 4.5 / s; ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'; ctx.stroke(mp);
+      ctx.lineWidth = 2.4 / s; ctx.strokeStyle = '#FFFFFF'; ctx.stroke(mp);
     }
     if (this.hoverId && G.byId[this.hoverId]) {
       const hm = G.byId[this.hoverId];
       if (k >= this.ZC) {
-        if (!this.hoverB) { ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; ctx.fill(hm.p); }
-        ctx.lineWidth = 2 / s; ctx.strokeStyle = '#FFFFFF'; ctx.stroke(hm.p);
+        const hp = hm.pl || hm.p;
+        if (!this.hoverB) { ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; ctx.fill(hp, 'evenodd'); }
+        ctx.lineWidth = 2 / s; ctx.strokeStyle = '#FFFFFF'; ctx.stroke(hp);
       } else if (G.ufPaths[hm.uf]) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.13)'; ctx.fill(G.ufPaths[hm.uf]);
         ctx.lineWidth = 2.4 / s; ctx.strokeStyle = '#FFFFFF'; ctx.stroke(G.ufPaths[hm.uf]);

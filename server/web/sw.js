@@ -78,7 +78,7 @@ self.addEventListener('fetch', (e) => {
     if (u.pathname.startsWith('/api/') || u.pathname === '/sw.js') return;
     if (req.mode === 'navigate') return e.respondWith(redePrimeiro(e, C_PAG, MAX_PAG, 4000));
     if (/^\/data\/avisos\//.test(u.pathname)) return e.respondWith(redePrimeiro(e, C_DADOS, MAX_DADOS, 0));
-    if (/^\/data\/(zonas\/|bairros-idx)|^\/_blob\/|^\/(icone\.svg|og\.png|manifest\.webmanifest)$|^\/icones\//.test(u.pathname)) return e.respondWith(salvoPrimeiro(e, C_FIXO, MAX_DADOS));
+    if (/^\/data\/(zonas\/|limites\/|bairros-idx)|^\/_blob\/|^\/(icone\.svg|og\.png|manifest\.webmanifest)$|^\/icones\//.test(u.pathname)) return e.respondWith(salvoPrimeiro(e, C_FIXO, MAX_DADOS));
     return;
   }
   if (u.hostname === 'apiprevmet3.inmet.gov.br') return e.respondWith(redePrimeiro(e, C_DADOS, MAX_DADOS, 0));

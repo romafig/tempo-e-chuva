@@ -16,7 +16,7 @@ const paginas = require('./paginas');
   assert.strictEqual(L.slug('São José dos Campos'), 'sao-jose-dos-campos');
   assert.strictEqual(L.slug("Alta Floresta D'Oeste"), 'alta-floresta-doeste');
   const G = L.lugares();
-  assert.strictEqual(G.lista.length, 5564);
+  assert.strictEqual(G.lista.length, 5570);
   assert.ok(G.nBairros > 22000, 'bairros ' + G.nBairros);
   const urls = new Set();
   G.lista.forEach((m) => { assert.ok(!urls.has(m.url), 'url repetida ' + m.url); urls.add(m.url); (m.B || []).forEach((b) => { assert.ok(!urls.has(b.url), 'url repetida ' + b.url); urls.add(b.url); }); });

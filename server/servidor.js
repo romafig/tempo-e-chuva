@@ -5,7 +5,7 @@
 //   /chuva, /chuva/sp, /chuva/sp/campinas, /chuva/sp/campinas/cambui   páginas por estado, cidade e bairro (server/paginas.js)
 //   /c/CODIGO, /b/CODIGO           links curtos para compartilhar
 //   /sitemap.xml, /robots.txt      para o Google
-//   /data/zonas/*.json, /data/avisos/*.json    dados da página do mapa
+//   /data/zonas/*.json, /data/limites/*.json, /data/avisos/*.json    dados da página do mapa
 //   /data/globo-tempo.json|.bin, /data/mundo-110m.json, /js/globo-tempo.*.js   globo do tempo próprio
 //   /sw.js, /manifest.webmanifest, /icone.svg  notificações e "adicionar à tela inicial"
 //   /api/push/chave | inscrever | cancelar     notificações push (server/push.js)
@@ -43,6 +43,7 @@ const ARQUIVOS = [
   [/^\/$/, 'tempo-e-chuva-leve.html', 'mapa'],
   [/^\/tempo-e-chuva-leve\.html$/, 'tempo-e-chuva-leve.html', 'mapa'],
   [/^\/data\/zonas\/\d{7}\.json$/, null, 'zonas'],
+  [/^\/data\/limites\/\d{7}\.json$/, null, 'zonas'],
   [/^\/data\/bairros-idx\.json$/, null, 'zonas'],
   // contorno dos continentes e fronteiras dos países para o globo do tempo (Natural Earth 1:110m)
   [/^\/data\/mundo-110m\.json$/, null, 'estatico'],
