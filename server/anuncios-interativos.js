@@ -1,6 +1,6 @@
 // Anúncio interativo da página inicial.
 //
-// SensorFlow, "Temporal x câmara fria" (acima do globo do tempo): mostra quantos municípios do estado estão em aviso do
+// SensorFlow, "Temporal x câmara fria" (abaixo do globo do tempo): mostra quantos municípios do estado estão em aviso do
 // INMET que cita risco de corte de energia (o mesmo data/avisos/atual.json que a página já baixa; dado real, nada
 // inventado), e a pessoa escolhe o que guarda no frio e quantos pontos quer vigiar. O anúncio mostra o que o SensorFlow
 // faz quando o temporal derruba a energia, o preço de lista (R$ 89 por ponto por mês, publicado em sensorflow.tech) e
