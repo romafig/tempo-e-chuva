@@ -236,7 +236,7 @@ function aplicarPrazo() {
 const SCRIPT = "(function(){if(!/^https?:$/.test(location.protocol))return;var v='';try{v=localStorage.getItem('ac-vid');if(!v){v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('ac-vid',v)}}catch(e){}" +
   "function m(o){o.v=v;o.p=location.pathname+location.search;var d=JSON.stringify(o);try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/v',d))return}catch(e){}try{fetch('/api/v',{method:'POST',body:d,keepalive:true,headers:{'content-type':'text/plain'}})}catch(e){}}" +
   "var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}" +
-  "m({e:'view',r:document.referrer,sw:screen.width,sh:screen.height,lg:navigator.language||'',tz:tz});function h(a){try{return new URL(a.href).hostname.replace(/^www\\./,'')}catch(e){return''}}" +
+  "m({e:'view',r:document.referrer,sw:screen.width,sh:screen.height,lg:navigator.language||'',tz:tz});function h(a){var d=a.getAttribute('data-ad');if(d)return d;try{return new URL(a.href).hostname.replace(/^www\\./,'')}catch(e){return''}}" +
   // ainda na página: um sinal por minuto enquanto a aba está visível (até 2 h), para o "online agora" e o tempo no site
   "var np=0;setInterval(function(){if(np<120&&(!document.visibilityState||document.visibilityState==='visible')){np++;m({e:'pulse'})}},60000);" +
   // cliques em botões e links: só o texto do botão e o destino do link, nada do que a pessoa digita

@@ -8,7 +8,7 @@ const rd = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 // imagens dos anúncios (src/anuncios/) entram embutidas: src="anuncio:arquivo.png" vira data URI,
 // para aparecerem até com o arquivo aberto do disco e sem depender do site do anunciante
-const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace('<div id="pgr-anuncio"></div>', require('../server/anuncios-interativos').HTML_PREGGOS).replace('<div id="spx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SPEED).replace('<div id="mt-mundo-slot"></div>', require('../server/mapa-tempo').LANDING.HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
+const markup = rd('src', 'markup.html').replace('<div id="pg-anuncio"></div>', require('../server/preggos').HTML).replace('<div id="sfx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SENSOR).replace('<div id="spx-anuncio"></div>', require('../server/anuncios-interativos').HTML_SPEED).replace('<div id="mt-mundo-slot"></div>', require('../server/mapa-tempo').LANDING.HTML).replace(/anuncio:([\w.-]+\.(png|jpe?g|svg|webp))/g, (m, f, ext) => {
   const tipo = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp' }[ext];
   return 'data:' + tipo + ';base64,' + fs.readFileSync(path.join(ROOT, 'src', 'anuncios', f)).toString('base64');
 });
