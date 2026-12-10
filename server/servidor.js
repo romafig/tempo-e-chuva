@@ -288,6 +288,8 @@ if (require.main === module) {
   require('./globo-tempo').dados().catch(() => {});
   // licitações abertas do PNCP para o anúncio interativo do Preggos (lidas em segundo plano, renovadas a cada 3 h)
   if (!process.env.SEM_LICITACOES) require('./licitacoes').iniciar();
+  // cliques no anúncio do Preggos e consultas de CNPJ vão para o CRM do Preggos (inclusive os antigos ainda não enviados)
+  require('./preggos-crm').iniciar();
   require('./tempo').leituras(8000).catch(() => []).then((l) => {
     console.log('temperatura agora:', l.length, 'aeroportos');
     servidor.listen(PORT, () => console.log('Tempo e Chuva em http://localhost:' + PORT));

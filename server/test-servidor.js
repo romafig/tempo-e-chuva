@@ -123,6 +123,18 @@ const paginas = require('./paginas');
   assert.deepStrictEqual(GI.asn('34.118.96.97'), { n: 396982, org: 'Google LLC', dc: true });
   assert.deepStrictEqual(GI.asn('177.0.3.4'), { n: 18881, org: 'TELEFÔNICA BRASIL S.A', dc: false });
   assert.deepStrictEqual(GI.geo('186.217.205.9'), { c: 'Jaboticabal', e: 'SP', p: 'BR' }, 'base de cidade continua carregada');
+  // CRM do Preggos: clique no anúncio e consulta de CNPJ vão com cidade e provedor, nunca com o IP
+  const PC = require('./preggos-crm');
+  const clique = { t: 1795617838742, ev: 'ad', ip: '177.0.3.4', v: 'abc123def', p: '/', fonte: 'Link direto', dev: 'celular', so: 'Android', nav: 'Chrome', ad: 'preggos.com.br' };
+  assert.ok(PC.ehPreggos(clique) && PC.ehPreggos({ ev: 'cnpj', cnpj: '06073953000166' }));
+  assert.ok(!PC.ehPreggos({ ev: 'adv', ad: 'preggos.com.br' }) && !PC.ehPreggos({ ev: 'ad', ad: 'sensorflow.com.br' }), 'só clique do Preggos e CNPJ');
+  const mc = PC.montar(clique);
+  assert.strictEqual(mc.id, PC.codigo(clique), 'código fixo do evento');
+  assert.strictEqual(JSON.stringify(mc).includes('177.0.3.4'), false, 'IP não sai');
+  assert.deepStrictEqual([mc.tipo, mc.v, mc.aparelho, mc.provedor], ['clique', 'abc123def', 'mobile', 'TELEFÔNICA BRASIL S.A']);
+  const mg = PC.montar({ t: 1, ev: 'cnpj', ip: '186.217.205.9', v: '', cnpj: '06073953000166' });
+  assert.deepStrictEqual([mg.tipo, mg.cnpj, mg.cidade, mg.uf, mg.pais, /^semid/.test(mg.v)], ['cnpj', '06073953000166', 'Jaboticabal', 'SP', 'BR', true]);
+  if (!process.env.PREGGOS_CRM_CHAVE) assert.deepStrictEqual(await PC.enviar(), { erro: 'sem chave' });
   // globo da central: divisas dos estados tiradas da malha do IBGE e pontos com a posição do município
   const GL = require('./globo');
   const dv = GL.divisas();
